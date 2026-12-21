@@ -1,6 +1,6 @@
 # Giai đoạn 2 – Triển khai System Tray và quản lý trạng thái Odysseus trên Windows
 
-> **Trạng thái:** Đang triển khai – các module nền tảng đã được tạo và kiểm thử riêng; tích hợp toàn bộ launcher chưa được xác nhận bằng một lượt chạy thực tế.
+> **Trạng thái cập nhật 21/12/2026:** Tích hợp launcher đã chạy ổn định trong các kiểm thử thực tế đã thực hiện; hiện chờ hoàn tất một số bài kiểm thử cuối cùng trước khi chốt Giai đoạn 2.
 > **Repository:** Tài liệu tiến độ của người dùng. Không chứa mã nguồn Odysseus và không phải bản fork.
 
 ## 1. Mục tiêu
@@ -30,14 +30,14 @@ Các chức năng hiện có:
 
 Menu hiện tại có:
 
-- Open Odysseus.
-- Status (mục trạng thái không cho chỉnh sửa).
+- Status (mục trạng thái không cho chỉnh sửa, đặt ở đầu menu).
+- Open.
 - Check version.
-- Exit Odysseus.
+- Exit.
 
 Module yêu cầu PowerShell chạy ở chế độ STA, phù hợp với Windows Forms.
 
-**Kết quả kiểm thử riêng:** Import module, tạo NotifyIcon, cập nhật trạng thái Running, giữ biểu tượng trong thời gian ngắn và giải phóng tài nguyên đã hoàn tất mà không phát sinh lỗi. Đây là kiểm thử module độc lập; chưa chứng minh launcher tích hợp đã hoạt động hoàn chỉnh.
+**Kết quả kiểm thử:** Ngoài kiểm thử module độc lập, Tray đã được xác nhận hoạt động trong launcher tích hợp: biểu tượng xuất hiện, trạng thái Running hiển thị đúng, Open mở giao diện, Check version trả về thông tin commit mới nhất và Exit gọi quy trình dừng ứng dụng.
 
 ### 2.2. `scripts/windows-process.psm1`
 
@@ -145,3 +145,55 @@ Kiểm tra Open Odysseus và Check version. Check version phải xử lý rõ c�
 Giai đoạn 2 đã có nền tảng triển khai: module Tray và module quản lý tiến trình đã được tạo, kiểm thử riêng; cơ chế graceful shutdown đã được xác minh trong một lượt chạy thực tế; launcher đã qua kiểm tra cú pháp sau khi tích hợp.
 
 **Giai đoạn 2 chưa hoàn thành.** Điều kiện hoàn thành là toàn bộ launcher chạy tích hợp ổn định, Tray phản ánh đúng trạng thái trong các tình huống khởi động/lỗi/phục hồi, và Exit đóng sạch phiên Odysseus mà không ảnh hưởng LM Studio.
+
+---
+
+## 9. Cập nhật tiến độ tích hợp thực tế – 21/12/2026
+
+Phần này cập nhật và thay thế các nhận định “chưa kiểm thử tích hợp” ở những mục phía trên nếu có khác biệt. Đây là kết quả người dùng trực tiếp chạy và xác nhận trên máy Windows của mình.
+
+### 9.1. Kết quả đã xác nhận
+
+| Hạng mục | Kết quả |
+|---|---|
+| Khởi chạy Odysseus qua VBS và PowerShell launcher | Hoạt động |
+| System Tray xuất hiện trong lúc ứng dụng chạy | Đã xác nhận |
+| Hiển thị trạng thái Running | Đã xác nhận |
+| Thứ tự menu Tray | Đã chỉnh: Status nằm đầu menu |
+| Tên menu | Đã rút gọn thành Open và Exit |
+| Open | Mở giao diện Odysseus bình thường |
+| Tự động mở trình duyệt sau health check đầu tiên | Hoạt động; đã kiểm tra không tự mở tab trùng sau khi chờ |
+| Check version | Hoạt động, hiển thị cả commit mới nhất trên upstream |
+| Exit | Dừng Odysseus thành công qua Tray |
+| Graceful shutdown | Đã xác nhận ở các lượt kiểm thử trước; không dùng kill toàn bộ Python |
+| LM Studio | Không bị dừng khi thoát Odysseus |
+| Ẩn cửa sổ PowerShell sau khi ứng dụng khỏe | Hoạt động sau khi đổi Default terminal application của Windows Terminal sang Windows Console Host |
+
+### 9.2. Ghi nhận về lỗi ẩn cửa sổ console
+
+Trong quá trình tích hợp, cửa sổ PowerShell không ẩn dù launcher đã gọi `GetConsoleWindow()` và `ShowWindow()`. Kiểm tra cho thấy môi trường terminal đang sử dụng ảnh hưởng đến handle cửa sổ console mà Windows API trả về.
+
+Sau khi đặt **Default terminal application = Windows Console Host** trong Windows Terminal Settings → Startup, người dùng xác nhận chức năng ẩn cửa sổ hoạt động trở lại.
+
+Kết luận kỹ thuật ở mức đã xác minh: cấu hình terminal host là yếu tố liên quan trực tiếp đến hiện tượng trên máy này. Chưa có bằng chứng xác định chính xác sự kiện nào trước đó đã làm thay đổi cấu hình mặc định; không kết luận chắc chắn rằng một bản cập nhật Windows cụ thể là nguyên nhân.
+
+Không cần viết lại cơ chế launcher chỉ để xử lý vấn đề này khi cấu hình hiện tại đã hoạt động.
+
+### 9.3. Trạng thái hiện tại
+
+Các chức năng cốt lõi của launcher và System Tray hiện đã vận hành ổn định trong những lượt thử đã thực hiện. Dự án đang ở giai đoạn **chờ hoàn tất các bài kiểm thử cuối cùng**, chưa tuyên bố hoàn thành tuyệt đối cho đến khi các bài test còn lại được chạy và xác nhận.
+
+Các nội dung nên giữ trong danh sách kiểm thử cuối:
+
+1. Chạy lặp lại nhiều chu kỳ khởi động → hoạt động → Exit để kiểm tra tính ổn định.
+2. Kiểm tra tình huống server khởi động chậm hoặc health check thất bại, sau đó phục hồi.
+3. Xác nhận trạng thái Tray chuyển đổi chính xác khi ứng dụng gặp lỗi và khi hoạt động trở lại.
+4. Theo dõi CPU/RAM của launcher khi Odysseus chạy ổn định và khi để nhàn rỗi.
+5. Xác nhận không còn tiến trình hoặc cổng server thuộc phiên Odysseus sau khi Exit; bảo đảm LM Studio vẫn hoạt động.
+6. Kiểm tra Check version trong tình huống không có mạng hoặc GitHub không phản hồi để bảo đảm thông báo lỗi rõ ràng.
+
+### 9.4. Kết luận cập nhật
+
+Giai đoạn 2 đã chuyển từ trạng thái triển khai module riêng lẻ sang **tích hợp thực tế và vận hành được**. Những chức năng chính gồm khởi chạy, System Tray, trạng thái Running, Open, Check version, tự động mở trình duyệt và Exit đã được người dùng kiểm tra thành công.
+
+Hiện chỉ còn các bài kiểm thử cuối về độ bền, tình huống lỗi/phục hồi và mức tiêu thụ tài nguyên. Sau khi hoàn tất các bài test này mới chốt trạng thái Giai đoạn 2 là hoàn thành.

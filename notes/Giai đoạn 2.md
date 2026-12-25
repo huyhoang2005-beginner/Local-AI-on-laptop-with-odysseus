@@ -197,3 +197,61 @@ Các nội dung nên giữ trong danh sách kiểm thử cuối:
 Giai đoạn 2 đã chuyển từ trạng thái triển khai module riêng lẻ sang **tích hợp thực tế và vận hành được**. Những chức năng chính gồm khởi chạy, System Tray, trạng thái Running, Open, Check version, tự động mở trình duyệt và Exit đã được người dùng kiểm tra thành công.
 
 Hiện chỉ còn các bài kiểm thử cuối về độ bền, tình huống lỗi/phục hồi và mức tiêu thụ tài nguyên. Sau khi hoàn tất các bài test này mới chốt trạng thái Giai đoạn 2 là hoàn thành.
+
+
+---
+
+## 10. Rà soát mã nguồn launcher và các điểm cần xử lý – 25/12/2026
+
+Đã rà soát toàn bộ file `launch-windows.ps1` (679 dòng) được người dùng cung cấp. Đây là đánh giá trên launcher; việc đối chiếu đầy đủ hành vi giữa launcher và hai module `windows-process.psm1`, `windows-tray.psm1` vẫn cần thực hiện trước khi kết luận về toàn bộ hệ thống.
+
+### 10.1. Các phần đã được xác nhận qua mã nguồn và kiểm thử trước đó
+
+- Launcher nạp hai module quản lý tiến trình và System Tray.
+- Server được khởi chạy qua `Start-OdysseusServer`, sử dụng `src.app_cli`.
+- Health monitoring gọi endpoint nhẹ `/api/health`; chu kỳ timer được điều chỉnh theo trạng thái.
+- Sau ba lần health check thất bại liên tiếp, trạng thái Tray được đặt thành Error.
+- Khi health check thành công trở lại, bộ đếm lỗi được đặt về 0 và trạng thái Tray được cập nhật Running.
+- Check version là thao tác thủ công, lấy commit local từ `/api/version` và đối chiếu với upstream branch `dev`; không tự tải hoặc cập nhật mã nguồn.
+- Exit gọi `Stop-OdysseusServer` với thời gian chờ 90 giây. Nếu thao tác dừng thất bại, callback đặt lại cờ Stopping, giữ thông báo Error và cho phép người dùng thử Exit lại.
+
+### 10.2. Vấn đề ưu tiên cao: cleanup có thể đóng Tray dù server chưa dừng
+
+Trong khối `finally`, launcher gọi `Stop-OdysseusServer` khi Tray loop kết thúc bất thường. Tuy nhiên, kết quả trả về của lệnh này hiện không được kiểm tra. Sau đó, launcher vẫn đặt `$state.TrayDisposed = $true` và gọi `Stop-OdysseusTray`.
+
+Vì vậy, nếu graceful shutdown thất bại hoặc hết thời gian chờ, Tray vẫn có thể bị giải phóng trong khi server còn chạy. Người dùng có thể mất giao diện quản lý và không còn cách thử Exit lại từ menu Tray.
+
+**Hướng xử lý đã đề xuất:** điều chỉnh cleanup để chỉ giải phóng Tray sau khi xác nhận server đã dừng; nếu không dừng được, phải giữ lại khả năng quản lý hoặc thông báo lỗi rõ ràng. Không được tự động cưỡng chế kết thúc tiến trình.
+
+### 10.3. Vấn đề cần cải thiện: kiểm tra trạng thái tiến trình trước HTTP health check
+
+Trong callback `$onTick`, launcher hiện gọi `/api/health` mà chưa kiểm tra trực tiếp `$serverProcess.HasExited`.
+
+Điều này khiến launcher chưa phân biệt rõ trường hợp tiến trình server đã thoát với trường hợp tiến trình còn chạy nhưng endpoint tạm thời không phản hồi.
+
+**Hướng xử lý đã đề xuất:** kiểm tra trạng thái tiến trình trước khi gọi HTTP. Nếu tiến trình đã thoát, cập nhật Tray sang Error và ghi nhận tình trạng. Không tự động khởi động lại server trong phạm vi thay đổi này.
+
+### 10.4. Các tinh chỉnh mức ưu tiên thấp hơn
+
+1. Rà soát các dòng log chẩn đoán console sau khi cửa sổ đã bị ẩn. Có thể loại bỏ log tạm hoặc chuyển sang log file nếu thực sự cần lưu.
+2. Giữ nguyên các bước cài đặt/kiểm tra dependencies trong startup ở thời điểm hiện tại vì đây là hành vi kế thừa từ launcher gốc. Chỉ tối ưu sau khi xác định rõ yêu cầu của từng bước, tránh làm thay đổi quy trình thiết lập môi trường.
+
+### 10.5. Thứ tự xử lý thống nhất
+
+1. Sửa lỗi cleanup có thể đóng Tray khi server chưa dừng.
+2. Bổ sung kiểm tra trạng thái tiến trình trước HTTP health check.
+3. Rà soát log console.
+4. Kiểm thử các tình huống lỗi và phục hồi.
+5. Đo CPU/RAM khi launcher ở trạng thái nhàn rỗi.
+
+**Nguyên tắc giữ nguyên:** không thay đổi VBS nếu không cần thiết; không dừng hoặc can thiệp LM Studio; không kill toàn bộ tiến trình Python; không thay đổi logic AI/model/provider; không thêm cơ chế tự khởi động lại server khi chưa có yêu cầu và thiết kế an toàn riêng.
+
+### 10.6. Trạng thái rà soát
+
+- Đã hoàn tất đọc và rà soát file `launch-windows.ps1`.
+- Đã xác định được rủi ro cleanup trong khối `finally` và khoảng trống kiểm tra trạng thái tiến trình.
+- Chưa sửa mã nguồn trong repository Odysseus.
+- Chưa thực hiện kiểm thử lỗi có chủ đích.
+- Chưa đối chiếu lại phiên bản hiện tại của hai module `windows-process.psm1` và `windows-tray.psm1`.
+
+Do đó, Giai đoạn 2 vẫn đang ở trạng thái **tích hợp hoạt động, tiếp tục hoàn thiện và kiểm thử độ bền**; chưa chốt hoàn thành.

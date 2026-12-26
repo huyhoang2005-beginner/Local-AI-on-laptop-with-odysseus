@@ -1,8 +1,6 @@
 # Deterministic test for abandoned Mutex recovery using the launcher module.
-# Compatible with Windows PowerShell 5.1 and PowerShell 7.
 # Run from the repository root:
 # powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\windows\tests\test-mutex-recovery.ps1
-# Or use pwsh.exe instead of powershell.exe when running PowerShell 7.
 
 $ErrorActionPreference = "Stop"
 $modulePath = Join-Path $PSScriptRoot "..\..\scripts\windows-mutex.psm1"
@@ -11,82 +9,81 @@ Import-Module $modulePath -Force -ErrorAction Stop
 $mutexName = "Local\Odysseus-Mutex-Recovery-Test-$([guid]::NewGuid().ToString('N'))"
 $tempRoot = Join-Path ([IO.Path]::GetTempPath()) ("OdysseusMutexTest-" + [guid]::NewGuid().ToString("N"))
 $readyFile = Join-Path $tempRoot "ready.txt"
-$childScript = Join-Path $tempRoot "hold-mutex.ps1"
+$workerSource = Join-Path $tempRoot "MutexWorker.cs"
+$workerExe = Join-Path $tempRoot "MutexWorker.exe"
 $child = $null
-$testLock = $null
 $probe = $null
+$testLock = $null
 $finalLock = $null
 
 New-Item -ItemType Directory -Path $tempRoot -Force | Out-Null
 
+# Use a compiled .NET worker rather than a PowerShell child. This guarantees
+# that the same dedicated managed thread owns the Mutex until the process dies.
 @'
-param([string]$Name, [string]$ReadyFile)
-$ErrorActionPreference = "Stop"
-$created = $false
-$held = [System.Threading.Mutex]::new($false, $Name, [ref]$created)
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Threading;
 
-if (-not $created) {
-    throw "The test Mutex already existed; refusing to test an unexpected object."
+public static class MutexWorker
+{
+    public static int Main(string[] args)
+    {
+        if (args.Length != 2) return 2;
+
+        bool createdNew;
+        using (Mutex mutex = new Mutex(false, args[0], out createdNew))
+        {
+            if (!createdNew) return 3;
+
+            mutex.WaitOne();
+            File.WriteAllText(args[1], "OWNED:" + Process.GetCurrentProcess().Id);
+            Thread.Sleep(Timeout.Infinite);
+        }
+
+        return 0;
+    }
 }
-
-# Explicitly acquire ownership before notifying the parent. This prevents the
-# parent from killing the child before it actually owns the Mutex.
-[void]$held.WaitOne()
-Set-Content -LiteralPath $ReadyFile -Value "OWNED:$PID" -Encoding ASCII
-
-# Keep the same PowerShell thread alive while it owns the Mutex.
-while ($true) {
-    [System.Threading.Thread]::Sleep(1000)
-}
-'@ | Set-Content -LiteralPath $childScript -Encoding UTF8
+'@ | Set-Content -LiteralPath $workerSource -Encoding UTF8
 
 try {
-    Write-Host "[1/5] Starting a child process that owns the Mutex..."
+    Write-Host "[1/5] Compiling a dedicated .NET Mutex owner..."
+    Add-Type -Path $workerSource -OutputAssembly $workerExe -OutputType ConsoleApplication -ErrorAction Stop
 
-    $hostExecutable = (Get-Process -Id $PID).Path
-    if ([string]::IsNullOrWhiteSpace($hostExecutable) -or -not (Test-Path -LiteralPath $hostExecutable)) {
-        throw "Could not determine the current PowerShell executable."
-    }
-
-    $argumentLine = '-NoProfile -ExecutionPolicy Bypass -File "{0}" "{1}" "{2}"' -f $childScript, $mutexName, $readyFile
-    $child = Start-Process -FilePath $hostExecutable -ArgumentList $argumentLine -PassThru -WindowStyle Hidden
+    Write-Host "[2/5] Starting the child process and confirming Mutex ownership..."
+    $child = Start-Process -FilePath $workerExe -ArgumentList ('"{0}" "{1}"' -f $mutexName, $readyFile) -PassThru -WindowStyle Hidden
 
     $deadline = [DateTime]::UtcNow.AddSeconds(15)
     while (-not (Test-Path -LiteralPath $readyFile) -and [DateTime]::UtcNow -lt $deadline) {
         if ($child.HasExited) {
-            throw "Child PowerShell process exited before acquiring the Mutex."
+            throw "Child worker exited before acquiring the Mutex (exit code $($child.ExitCode))."
         }
         Start-Sleep -Milliseconds 100
     }
 
     if (-not (Test-Path -LiteralPath $readyFile)) {
-        throw "Child process did not acquire the Mutex within 15 seconds."
+        throw "Child worker did not acquire the Mutex within 15 seconds."
     }
 
     $readyValue = (Get-Content -LiteralPath $readyFile -Raw).Trim()
     if ($readyValue -ne "OWNED:$($child.Id)") {
-        throw "Child readiness marker is invalid. Expected OWNED:$($child.Id), received '$readyValue'."
+        throw "Worker readiness marker is invalid. Expected OWNED:$($child.Id), received '$readyValue'."
     }
-
     Write-Host "      Child PID $($child.Id) confirmed ownership."
-    Write-Host "[2/5] Confirming a second owner cannot acquire it while held..."
+
+    Write-Host "[3/5] Confirming exclusion, then terminating the owner..."
     $probe = New-OdysseusMutexLock -Name $mutexName
     if ($probe.IsOwner) {
-        Close-OdysseusMutexLock -Lock $probe
-        $probe = $null
-        throw "A second process unexpectedly acquired a Mutex that was still held."
+        throw "A second owner unexpectedly acquired a Mutex that was still held."
     }
-    # Keep this non-owning handle open while the child is terminated.
-    # Otherwise the kernel Mutex object can be destroyed when the child's
-    # final handle closes, and the next constructor creates a brand-new
-    # Mutex instead of observing abandonment on the original object.
 
-    Write-Host "[3/5] Force-terminating the owner while it still holds the Mutex..."
+    # Keep a non-owning handle open so Windows cannot destroy the named object
+    # when the child process exits.
     Stop-Process -Id $child.Id -Force
     $child.WaitForExit()
-    Start-Sleep -Milliseconds 300
 
-    Write-Host "[4/5] Calling the launcher Mutex helper to recover ownership..."
+    Write-Host "[4/5] Recovering the abandoned Mutex through the launcher helper..."
     $testLock = New-OdysseusMutexLock -Name $mutexName
     if (-not $testLock.IsOwner) {
         throw "FAIL: Mutex was not acquired after the original owner crashed."
@@ -95,18 +92,16 @@ try {
         throw "FAIL: AbandonedMutexException was not observed."
     }
 
-    # The recovery helper now owns the abandoned Mutex; the probe only held
-    # an additional handle and never owned it, so dispose that handle now.
     Close-OdysseusMutexLock -Lock $probe
     $probe = $null
 
-    Write-Host "[5/5] Releasing the recovered Mutex and verifying clean reacquisition..."
+    Write-Host "[5/5] Releasing and reacquiring the Mutex cleanly..."
     Close-OdysseusMutexLock -Lock $testLock
     $testLock = $null
 
     $finalLock = New-OdysseusMutexLock -Name $mutexName
-    if (-not $finalLock.IsOwner) {
-        throw "FAIL: Mutex could not be acquired after clean release."
+    if (-not $finalLock.IsOwner -or $finalLock.WasAbandoned) {
+        throw "FAIL: Mutex could not be acquired normally after recovery."
     }
     Close-OdysseusMutexLock -Lock $finalLock
     $finalLock = $null

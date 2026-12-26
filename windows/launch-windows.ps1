@@ -25,8 +25,12 @@ Set-Location -Path $PSScriptRoot
 
 $baseUrl = "http://{0}:{1}" -f $BindHost, $Port
 $healthUrl = "$baseUrl/api/health"
+$mutexLock = $null
 $mutex = $null
 $ownsMutex = $false
+
+$mutexModule = Join-Path $PSScriptRoot "scripts\windows-mutex.psm1"
+Import-Module $mutexModule -Force -ErrorAction Stop
 
 function Test-OdysseusHealth {
     try {
@@ -65,7 +69,7 @@ if (Test-OdysseusHealth) {
     exit 0
 }
 
-# Derive a stable, installation-specific mutex name.
+# Derive a stable, installation-specific mutex name and attempt ownership.
 $installPath = [System.IO.Path]::GetFullPath($PSScriptRoot).ToLowerInvariant()
 $sha256 = [System.Security.Cryptography.SHA256]::Create()
 
@@ -78,28 +82,40 @@ finally {
 }
 
 $mutexName = "Local\Odysseus-$pathHash"
-$createdNew = $false
-$mutex = [System.Threading.Mutex]::new($true, $mutexName, [ref]$createdNew)
-$ownsMutex = $createdNew
+$mutexLock = New-OdysseusMutexLock -Name $mutexName
+$mutex = $mutexLock.Mutex
+$ownsMutex = $mutexLock.IsOwner
 
 if (-not $ownsMutex) {
-    Write-Host "Another Odysseus launcher is already active. Waiting for its server..."
+    Write-Host "Another Odysseus launcher is active. Waiting for its server or for the lock to become available..."
 
     $deadline = [DateTime]::UtcNow.AddSeconds(45)
     while ([DateTime]::UtcNow -lt $deadline) {
         if (Test-OdysseusHealth) {
-            Write-Host "Existing Odysseus instance is ready. No additional browser tab will be opened."
+            Write-Host "An Odysseus server is already healthy. No second server will be started."
             $mutex.Dispose()
             exit 0
+        }
+
+        # If the previous owner crashed, Windows abandons its Mutex.
+        # TryEnter catches AbandonedMutexException and treats it as ownership.
+        if (TryEnter-OdysseusMutex -Lock $mutexLock) {
+            $ownsMutex = $true
+            if ($mutexLock.WasAbandoned) {
+                Write-Warning "Recovered the Odysseus single-instance lock abandoned by a crashed launcher."
+            }
+            break
         }
 
         Start-Sleep -Seconds 2
     }
 
-    Write-Warning "The existing launcher still holds the single-instance lock, but its server is not healthy yet."
-    Write-Warning "No second server was started. Check the existing Odysseus instance and try again."
-    $mutex.Dispose()
-    exit 1
+    if (-not $ownsMutex) {
+        Write-Warning "The existing launcher still holds the single-instance lock, but its server is not healthy."
+        Write-Warning "No second server was started. Check the existing Odysseus instance and try again."
+        $mutex.Dispose()
+        exit 1
+    }
 }
 
 # Do not bind to a port owned by another service or a broken instance.

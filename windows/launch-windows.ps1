@@ -61,8 +61,7 @@ function Test-OdysseusPortListening {
 
 # Reuse a healthy instance before doing Python or dependency setup.
 if (Test-OdysseusHealth) {
-    Write-Host "Odysseus is already running. Opening the existing instance."
-    Start-Process -FilePath $baseUrl
+    Write-Host "Odysseus is already running. No additional browser tab will be opened."
     exit 0
 }
 
@@ -89,8 +88,8 @@ if (-not $ownsMutex) {
     $deadline = [DateTime]::UtcNow.AddSeconds(45)
     while ([DateTime]::UtcNow -lt $deadline) {
         if (Test-OdysseusHealth) {
-            Write-Host "Existing Odysseus instance is ready. Opening it."
-            Start-Process -FilePath $baseUrl
+            Write-Host "Existing Odysseus instance is ready. No additional browser tab will be opened."
+            $mutex.Dispose()
             exit 0
         }
 
@@ -447,8 +446,7 @@ try {
 
     # Recheck immediately before binding to close the setup-time race.
     if (Test-OdysseusHealth) {
-        Write-Host "Odysseus became healthy during setup. Opening the existing instance."
-        Start-Process -FilePath $baseUrl
+        Write-Host "Odysseus became healthy during setup. No additional browser tab will be opened."
         return
     }
 

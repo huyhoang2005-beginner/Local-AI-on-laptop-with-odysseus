@@ -63,12 +63,6 @@ function Test-OdysseusPortListening {
     }
 }
 
-# Reuse a healthy instance before doing Python or dependency setup.
-if (Test-OdysseusHealth) {
-    Write-Host "Odysseus is already running. No additional browser tab will be opened."
-    exit 0
-}
-
 # Derive a stable, installation-specific mutex name and attempt ownership.
 $installPath = [System.IO.Path]::GetFullPath($PSScriptRoot).ToLowerInvariant()
 $sha256 = [System.Security.Cryptography.SHA256]::Create()
@@ -86,14 +80,23 @@ $mutexLock = New-OdysseusMutexLock -Name $mutexName
 $mutex = $mutexLock.Mutex
 $ownsMutex = $mutexLock.IsOwner
 
+# Only the Mutex owner may decide whether to attach to or start the server.
+# This prevents a healthy server left behind by a crashed launcher from bypassing
+# single-instance recovery.
+$serverAlreadyRunning = $false
+if ($ownsMutex -and (Test-OdysseusHealth)) {
+    $serverAlreadyRunning = $true
+    Write-Host "An Odysseus server is already healthy. Recovering launcher management without starting another server."
+}
+
 if (-not $ownsMutex) {
     Write-Host "Another Odysseus launcher is active. Waiting for its server or for the lock to become available..."
 
     $deadline = [DateTime]::UtcNow.AddSeconds(45)
     while ([DateTime]::UtcNow -lt $deadline) {
         if (Test-OdysseusHealth) {
-            Write-Host "An Odysseus server is already healthy. No second server will be started."
-            $mutex.Dispose()
+            Write-Host "An Odysseus server is already healthy and is managed by the active launcher. No second launcher will be started."
+            Close-OdysseusMutexLock -Lock $mutexLock
             exit 0
         }
 
@@ -113,18 +116,17 @@ if (-not $ownsMutex) {
     if (-not $ownsMutex) {
         Write-Warning "The existing launcher still holds the single-instance lock, but its server is not healthy."
         Write-Warning "No second server was started. Check the existing Odysseus instance and try again."
-        $mutex.Dispose()
+        Close-OdysseusMutexLock -Lock $mutexLock
         exit 1
     }
 }
 
 # Do not bind to a port owned by another service or a broken instance.
-if (Test-OdysseusPortListening) {
+if (-not $serverAlreadyRunning -and (Test-OdysseusPortListening)) {
     Write-Host ""
     Write-Host "ERROR: Port $Port is already in use, but it is not serving a healthy Odysseus instance." -ForegroundColor Red
     Write-Host "No new server was started. Check the process using this port."
-    $mutex.ReleaseMutex()
-    $mutex.Dispose()
+    Close-OdysseusMutexLock -Lock $mutexLock
     exit 1
 }
 
@@ -450,7 +452,7 @@ $state = @{
     Stopping = $false
     TrayDisposed = $false
     HealthFailures = 0
-    HasHealthy = $false
+    HasHealthy = [bool]$serverAlreadyRunning
     ProcessExitReported = $false
     Tray = $null
 }
@@ -460,27 +462,45 @@ try {
     Import-Module $processModule -Force -ErrorAction Stop
     Import-Module $trayModule -Force -ErrorAction Stop
 
-    # Recheck immediately before binding to close the setup-time race.
+    # Recheck immediately before binding. If an abandoned launcher left a healthy
+    # server behind, attach the tray to that process instead of starting a duplicate.
     if (Test-OdysseusHealth) {
-        Write-Host "Odysseus became healthy during setup. No additional browser tab will be opened."
-        return
+        $serverAlreadyRunning = $true
     }
 
-    if (Test-OdysseusPortListening) {
-        throw "Port $Port became occupied during setup. Refusing to start a second server."
+    if ($serverAlreadyRunning) {
+        $listeners = @(Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction Stop |
+            Where-Object {
+                $_.LocalAddress -eq $BindHost -or
+                $_.LocalAddress -eq "0.0.0.0" -or
+                $_.LocalAddress -eq "::"
+            } |
+            Select-Object -ExpandProperty OwningProcess -Unique)
+
+        if ($listeners.Count -ne 1) {
+            throw "Odysseus is healthy, but its listening process could not be identified unambiguously. The existing server was left untouched."
+        }
+
+        $serverProcess = Get-Process -Id ([int]$listeners[0]) -ErrorAction Stop
+        Write-Host "Attached to the existing Odysseus server. PID: $($serverProcess.Id)"
     }
+    else {
+        if (Test-OdysseusPortListening) {
+            throw "Port $Port became occupied during setup. Refusing to start a second server."
+        }
 
-    # Start server.
-    Write-Step "Starting Odysseus server..."
+        # Start server.
+        Write-Step "Starting Odysseus server..."
 
-    $serverProcess = Start-OdysseusServer `
-        -PythonPath $venvPy `
-        -WorkingDirectory $PSScriptRoot
+        $serverProcess = Start-OdysseusServer `
+            -PythonPath $venvPy `
+            -WorkingDirectory $PSScriptRoot
 
-    Write-Host (
-        "Odysseus process started. PID: {0}" -f
-        $serverProcess.Id
-    )
+        Write-Host (
+            "Odysseus process started. PID: {0}" -f
+            $serverProcess.Id
+        )
+    }
 
     Write-Host "Waiting for application health check..."
     Write-Host ""
@@ -893,16 +913,12 @@ finally {
         }
     }
 
-    if ($mutex -and $ownsMutex) {
+    if ($mutexLock) {
         try {
-            $mutex.ReleaseMutex()
+            Close-OdysseusMutexLock -Lock $mutexLock
         }
         catch {
             Write-Warning "Could not release the Odysseus single-instance lock: $($_.Exception.Message)"
         }
-    }
-
-    if ($mutex) {
-        $mutex.Dispose()
     }
 }

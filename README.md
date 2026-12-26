@@ -4,7 +4,7 @@ Repo này lưu tài liệu và mã nguồn tùy chỉnh phục vụ quá trình 
 
 ## Các file tùy chỉnh đang dùng trên máy
 
-Năm file trong thư mục `windows/` là các script hỗ trợ đã được tích hợp hoặc chuẩn bị tích hợp vào bản Odysseus trên máy Windows:
+Các file trong thư mục `windows/` là các script hỗ trợ đã được tích hợp hoặc chuẩn bị tích hợp vào bản Odysseus trên máy Windows:
 
 | File trong repo | Vị trí sử dụng trên máy | Chức năng |
 |---|---|---|

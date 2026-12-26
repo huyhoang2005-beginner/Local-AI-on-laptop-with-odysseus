@@ -1,6 +1,6 @@
 # Kế hoạch thiết kế hệ thống giám sát Odysseus trên Windows
 
-> **Trạng thái:** Đề xuất / chưa triển khai  
+> **Trạng thái cập nhật 26/12/2026:** Thiết kế ban đầu đã được khảo sát và triển khai qua Giai đoạn 1 và Giai đoạn 2. Tài liệu này được giữ lại làm bản thiết kế nền; các chi tiết thực tế và kết quả kiểm thử được ghi trong hai báo cáo giai đoạn tương ứng.  
 > **Phạm vi:** Ghi chú kế hoạch sử dụng Odysseus trên Windows. Tài liệu này không chứa mã nguồn và không phải bản fork của Odysseus.
 
 ## 1. Mục tiêu
@@ -148,6 +148,8 @@ Không được kết thúc tùy tiện mọi tiến trình Python trên máy. L
 
 ### Giai đoạn 1 — Khảo sát hiện trạng
 
+**Trạng thái: Hoàn thành.** Kết quả khảo sát được ghi tại [Giai đoạn 1](Giai%20%C4%91o%E1%BA%A1n%201.md).
+
 - Kiểm tra nội dung VBS và PowerShell launcher.
 - Xác định chính xác tiến trình server được tạo ra và cách theo dõi PID.
 - Xác định endpoint health check, cổng và cách xác nhận server sẵn sàng.
@@ -158,6 +160,8 @@ Không được kết thúc tùy tiện mọi tiến trình Python trên máy. L
 
 ### Giai đoạn 2 — System Tray và trạng thái
 
+**Trạng thái: Hoàn thành.** System Tray, health monitoring, quản lý tiến trình, Check version và Exit đã được triển khai; xem [Giai đoạn 2](Giai%20%C4%91o%E1%BA%A1n%202.md) để biết kết quả kiểm thử và giới hạn xác minh.
+
 - Tạo biểu tượng Tray và menu cơ bản.
 - Hiển thị Starting, Running, Error và Stopped dựa trên tín hiệu đã xác minh.
 - Bổ sung health check nhẹ.
@@ -167,6 +171,8 @@ Không được kết thúc tùy tiện mọi tiến trình Python trên máy. L
 
 ### Giai đoạn 3 — Kiểm tra phiên bản
 
+**Trạng thái: Đã hoàn thành một phần trong Giai đoạn 2.** Chức năng Check version hiện chỉ kiểm tra và so sánh commit, chưa thực hiện cập nhật. Phần xác nhận và cập nhật upstream được chuyển sang [Giai đoạn 3](Giai%20%C4%91o%E1%BA%A1n%203.md).
+
 - Lấy commit local.
 - Truy vấn commit remote trên nhánh đã thống nhất.
 - Hiển thị kết quả và lỗi kết nối.
@@ -175,6 +181,8 @@ Không được kết thúc tùy tiện mọi tiến trình Python trên máy. L
 **Điều kiện hoàn thành:** người dùng có thể chủ động kiểm tra và nhận kết quả rõ ràng mà không làm thay đổi bản cài đặt.
 
 ### Giai đoạn 4 — Shutdown, log và đo tài nguyên
+
+**Trạng thái: Shutdown cơ bản đã hoàn thành trong Giai đoạn 2;** các hạng mục giới hạn/luân phiên log và đo CPU/RAM định lượng chưa được xác nhận hoàn tất.
 
 - Hoàn thiện thao tác thoát.
 - Kiểm tra không còn tiến trình do launcher quản lý sau khi thoát.
@@ -203,4 +211,4 @@ Không được kết thúc tùy tiện mọi tiến trình Python trên máy. L
 
 ---
 
-**Trạng thái hiện tại:** Mới thống nhất định hướng thiết kế. Chưa khảo sát launcher chi tiết, chưa tạo file triển khai và chưa thay đổi ứng dụng Odysseus.
+**Trạng thái hiện tại:** Thiết kế ban đầu đã được triển khai ở phạm vi Giai đoạn 1 và Giai đoạn 2. Tài liệu này không còn là kế hoạch chưa triển khai; dùng các báo cáo giai đoạn để theo dõi trạng thái thực tế. Việc cập nhật upstream thuộc Giai đoạn 3 và chưa triển khai.

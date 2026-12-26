@@ -255,3 +255,30 @@ Trong callback `$onTick`, launcher hiện gọi `/api/health` mà chưa kiểm t
 - Chưa đối chiếu lại phiên bản hiện tại của hai module `windows-process.psm1` và `windows-tray.psm1`.
 
 Do đó, Giai đoạn 2 vẫn đang ở trạng thái **tích hợp hoạt động, tiếp tục hoàn thiện và kiểm thử độ bền**; chưa chốt hoàn thành.
+
+
+---
+
+## 11. Ý tưởng mở rộng Check version thành Check update – để sau Giai đoạn 2
+
+Người dùng đề xuất mở rộng chức năng kiểm tra phiên bản hiện tại. Hiện tại, mục **Check version** chỉ đối chiếu phiên bản/commit local với upstream để thông báo tình trạng cập nhật; chưa thực hiện thao tác tích hợp mã nguồn mới vào bản local.
+
+**Định hướng tính năng trong tương lai:**
+
+1. Người dùng chọn **Check version** trong System Tray.
+2. Odysseus kiểm tra commit local và commit mới nhất trên upstream branch `dev`.
+3. Nếu không có phiên bản mới, thông báo rằng bản local đã cập nhật.
+4. Nếu phát hiện upstream có commit mới, hiển thị thông tin cập nhật và hỏi người dùng có muốn thực hiện merge hay không.
+5. Chỉ khi người dùng xác nhận rõ ràng mới tiến hành quy trình cập nhật/merge. Nếu người dùng từ chối, giữ nguyên mã nguồn local.
+
+**Các nguyên tắc an toàn cần thiết khi thiết kế:**
+
+- Không tự động merge ngay sau khi kiểm tra.
+- Trước khi merge phải kiểm tra trạng thái Git working tree; không ghi đè hoặc làm mất thay đổi chưa commit của người dùng.
+- Phải phân biệt trường hợp local có thể fast-forward, local và upstream đã phân kỳ, hoặc có xung đột. Không mặc định mọi trường hợp đều merge an toàn.
+- Nếu phát sinh xung đột hoặc trạng thái không an toàn, dừng quy trình và thông báo rõ; không tự ý reset, discard hoặc force checkout.
+- Việc cập nhật phải nhắm đúng repository và branch đã cấu hình; không ảnh hưởng LM Studio hay dữ liệu/cấu hình riêng của người dùng.
+- Cần có bước xác nhận trước hành động làm thay đổi mã nguồn local và thông báo kết quả sau khi hoàn tất.
+
+**Phạm vi thời gian:** Đây là ý tưởng mở rộng được ghi nhận cho giai đoạn sau. Không triển khai trong phần công việc hiện tại. Tiếp tục hoàn thiện và kiểm thử các hạng mục thuộc **Giai đoạn 2** trước; sau khi Giai đoạn 2 được chốt mới đưa tính năng hỏi xác nhận merge vào kế hoạch thực hiện.
+

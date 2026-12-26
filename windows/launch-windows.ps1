@@ -474,6 +474,7 @@ try {
     # server behind, attach the tray to that process instead of starting a duplicate.
     if (Test-OdysseusHealth) {
         $serverAlreadyRunning = $true
+        $state.HasHealthy = $true
     }
 
     if ($serverAlreadyRunning) {

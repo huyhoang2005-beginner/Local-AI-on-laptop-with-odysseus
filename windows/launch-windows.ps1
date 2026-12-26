@@ -94,20 +94,20 @@ if (-not $ownsMutex) {
 
     $deadline = [DateTime]::UtcNow.AddSeconds(45)
     while ([DateTime]::UtcNow -lt $deadline) {
-        if (Test-OdysseusHealth) {
-            Write-Host "An Odysseus server is already healthy and is managed by the active launcher. No second launcher will be started."
-            Close-OdysseusMutexLock -Lock $mutexLock
-            exit 0
-        }
-
-        # If the previous owner crashed, Windows abandons its Mutex.
-        # TryEnter catches AbandonedMutexException and treats it as ownership.
+        # Attempt the lock before checking health: an abandoned Mutex must be
+        # recovered even when the orphaned server still responds successfully.
         if (TryEnter-OdysseusMutex -Lock $mutexLock) {
             $ownsMutex = $true
             if ($mutexLock.WasAbandoned) {
                 Write-Warning "Recovered the Odysseus single-instance lock abandoned by a crashed launcher."
             }
             break
+        }
+
+        if (Test-OdysseusHealth) {
+            Write-Host "An Odysseus server is healthy and its launcher still owns the Mutex. No second launcher will be started."
+            Close-OdysseusMutexLock -Lock $mutexLock
+            exit 0
         }
 
         Start-Sleep -Seconds 2
@@ -119,6 +119,14 @@ if (-not $ownsMutex) {
         Close-OdysseusMutexLock -Lock $mutexLock
         exit 1
     }
+}
+
+# A launcher that acquired an abandoned Mutex may inherit a still-healthy server.
+# Detect it only after ownership is secured, then restore management instead of
+# starting a duplicate process.
+if ($ownsMutex -and -not $serverAlreadyRunning -and (Test-OdysseusHealth)) {
+    $serverAlreadyRunning = $true
+    Write-Host "An Odysseus server is already healthy. Recovering launcher management without starting another server."
 }
 
 # Do not bind to a port owned by another service or a broken instance.

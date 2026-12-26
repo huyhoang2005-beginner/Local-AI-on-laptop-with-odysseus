@@ -5,7 +5,7 @@ function New-OdysseusMutexLock {
     param([Parameter(Mandatory = $true)][string]$Name)
 
     $createdNew = $false
-    $mutex = New-Object System.Threading.Mutex($true, $Name, [ref]$createdNew)
+    $mutex = [System.Threading.Mutex]::new($true, $Name, [ref]$createdNew)
     $lock = [PSCustomObject]@{
         Mutex = $mutex
         IsOwner = [bool]$createdNew

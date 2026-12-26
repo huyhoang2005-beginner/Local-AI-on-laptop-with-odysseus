@@ -4,19 +4,18 @@
 function New-OdysseusMutexLock {
     param([Parameter(Mandatory = $true)][string]$Name)
 
+    # Always open/create without requesting ownership in the constructor.
+    # Then use WaitOne so an abandoned existing Mutex is detected consistently.
     $createdNew = $false
-    $mutex = [System.Threading.Mutex]::new($true, $Name, [ref]$createdNew)
+    $mutex = [System.Threading.Mutex]::new($false, $Name, [ref]$createdNew)
     $lock = [PSCustomObject]@{
         Mutex = $mutex
-        IsOwner = [bool]$createdNew
+        IsOwner = $false
         WasAbandoned = $false
         IsDisposed = $false
     }
 
-    if (-not $lock.IsOwner) {
-        [void](TryEnter-OdysseusMutex -Lock $lock)
-    }
-
+    [void](TryEnter-OdysseusMutex -Lock $lock)
     return $lock
 }
 

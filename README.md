@@ -12,9 +12,20 @@ Năm file trong thư mục `windows/` là các script hỗ trợ đã được t
 | `windows/launch-windows.ps1` | Thư mục gốc của Odysseus | Khởi chạy ứng dụng, kiểm tra tình trạng hoạt động và phối hợp với System Tray. |
 | `windows/scripts/check_no_orjson.py` | `scripts/` trong thư mục gốc Odysseus | Kiểm tra môi trường Python và dependency graph, ngăn các package `orjson`, `chromadb` và `chromadb-client` xuất hiện ngoài dự kiến. |
 | `windows/scripts/windows-process.psm1` | `scripts/` trong thư mục gốc Odysseus | Quản lý tiến trình server và hỗ trợ tắt server an toàn. |
+| `windows/scripts/windows-mutex.psm1` | `scripts/` trong thư mục gốc Odysseus | Quản lý Mutex đơn phiên bản và tiếp quản Mutex bị abandoned sau crash. |
 | `windows/scripts/windows-tray.psm1` | `scripts/` trong thư mục gốc Odysseus | Quản lý biểu tượng System Tray và các thao tác Open, Check version, Exit. |
 
 **Lưu ý:** Các file trong repo là bản lưu trữ và theo dõi những phần tùy chỉnh đang được sử dụng hoặc chuẩn bị sử dụng trên máy cá nhân; chúng không phải một bộ cài đặt độc lập. Cấu trúc thư mục `windows/` ở repo chỉ dùng để sắp xếp mã nguồn. Khi sử dụng, các file được đặt vào những vị trí tương ứng trong thư mục cài đặt Odysseus thực tế. Một số đường dẫn trong script cũng được cấu hình theo môi trường máy hiện tại.
+
+## Kiểm thử
+
+Chạy bài kiểm thử Mutex độc lập bằng PowerShell 5.1+:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\\windows\\tests\\test-mutex-recovery.ps1
+```
+
+Bài kiểm thử tạo một tiến trình phụ giữ Mutex, cưỡng bức kết thúc tiến trình đó, rồi dùng cùng module Mutex với launcher để xác nhận khả năng tiếp quản Mutex abandoned và giải phóng đúng cách.
 
 ## Tài liệu dự án
 

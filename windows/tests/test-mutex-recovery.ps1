@@ -23,7 +23,7 @@ New-Item -ItemType Directory -Path $tempRoot -Force | Out-Null
 param([string]$Name, [string]$ReadyFile)
 $ErrorActionPreference = "Stop"
 $created = $false
-$held = New-Object System.Threading.Mutex($true, $Name, [ref]$created)
+$held = [System.Threading.Mutex]::new($true, $Name, [ref]$created)
 Set-Content -LiteralPath $ReadyFile -Value "OWNED" -Encoding ASCII
 while ($true) { Start-Sleep -Seconds 1 }
 '@ | Set-Content -LiteralPath $childScript -Encoding UTF8

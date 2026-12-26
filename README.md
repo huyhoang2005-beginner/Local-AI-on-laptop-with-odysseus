@@ -20,13 +20,13 @@ Các file trong thư mục `windows/` là các script hỗ trợ đã được t
 
 ## Kiểm thử
 
-Chạy bài kiểm thử Mutex độc lập bằng PowerShell 5.1+:
+Chạy bài kiểm thử Mutex độc lập bằng Windows PowerShell 5.1 hoặc PowerShell 7. Lệnh dưới đây dùng Windows PowerShell 5.1:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\\windows\\tests\\test-mutex-recovery.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\windows\tests\test-mutex-recovery.ps1
 ```
 
-Bài kiểm thử tạo một tiến trình phụ giữ Mutex, cưỡng bức kết thúc tiến trình đó, rồi dùng cùng module Mutex với launcher để xác nhận khả năng tiếp quản Mutex abandoned và giải phóng đúng cách.
+Nếu dùng PowerShell 7, thay `powershell.exe` bằng `pwsh.exe`. Bài kiểm thử tự dùng đúng executable của phiên PowerShell hiện tại để tạo tiến trình phụ giữ Mutex, cưỡng bức kết thúc tiến trình đó, rồi xác nhận khả năng tiếp quản Mutex abandoned và giải phóng đúng cách. Khi launcher cũ bị crash nhưng server vẫn khỏe, launcher mới sẽ lấy lại Mutex, tìm PID đang lắng nghe trên cổng cấu hình và khôi phục System Tray mà không khởi động server thứ hai.
 
 ## Tài liệu dự án
 

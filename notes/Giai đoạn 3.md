@@ -80,87 +80,51 @@ Quy trình dự kiến:
 - Không tự khởi động lại server sau cập nhật.
 - Không dừng hoặc can thiệp LM Studio.
 
+## 8. Vấn đề kiến trúc cần giải quyết trước khi triển khai cập nhật
 
-## 8. Đánh giá dài hạn: ChromaDB standalone trên Windows
+### 8.1. Vì sao quy tắc fast-forward hiện tại chưa đủ
 
-### 8.1. Bối cảnh
+Giai đoạn 2 đã tùy chỉnh `launch-windows.ps1`, trong khi đây là file được Git theo dõi và upstream cũng tiếp tục thay đổi file này. Vì vậy, quy tắc hiện tại “working tree phải sạch và local phải fast-forward được” có thể khiến tính năng cập nhật bị chặn trong chính cấu hình đang sử dụng:
 
-Trong quá trình chuẩn bị cập nhật Odysseus từ upstream, phát hiện phiên bản upstream mới đã thay đổi cách giao tiếp với ChromaDB:
+- Nếu phần tùy chỉnh vẫn là thay đổi chưa commit, kiểm tra working tree sẽ phát hiện tracked modification và phải dừng.
+- Nếu phần tùy chỉnh được commit trực tiếp trên nhánh `dev`, local có thể phân kỳ với upstream; fast-forward-only sẽ không thể tự đưa hai nhánh hội tụ.
+- Các module Windows tự tạo hiện là file untracked. Cần bảo vệ chúng khỏi bị ghi đè nếu upstream sau này tạo file trùng đường dẫn.
 
-- Ứng dụng chuyển sang HTTP API v2 thông qua `httpx` và module `src/chroma_http.py`.
-- Không còn sử dụng Python SDK `chromadb-client` trong môi trường `venv` của Odysseus.
-- ChromaDB vẫn là một dịch vụ riêng; việc bỏ SDK khỏi `venv` không đồng nghĩa ứng dụng không còn cần ChromaDB server.
-- Launcher Windows upstream hiện chưa có quy trình quản lý ChromaDB standalone tương đương phần hướng dẫn dành cho macOS.
+Đây không phải lỗi của fast-forward-only; đây là vấn đề chưa có chiến lược lưu giữ và tích hợp phần tùy chỉnh lâu dài.
 
-Tại thời điểm kiểm tra trên máy người dùng, thư mục `data/chroma` tồn tại nhưng không thấy nội dung bên trong; các thiết lập `CHROMADB_HOST` và `CHROMADB_PORT` trong `.env` chỉ đang ở dạng comment. Cần xác minh lại trước khi triển khai hoặc khởi tạo dữ liệu.
+### 8.2. Kiểm tra cần thực hiện trước khi chọn chiến lược
 
-### 8.2. Rủi ro đã cân nhắc
+Trên máy local, cần cập nhật thông tin Git và xem tối thiểu:
 
-Không nên tự xây dựng một hệ thống ChromaDB Windows quá tùy biến vì có thể phát sinh:
+```powershell
+git status --short --branch
+git remote -v
+git branch -vv
+git log --oneline --decorate --graph -20
+git log --oneline origin/dev..HEAD
+git log --oneline HEAD..origin/dev
+git diff -- launch-windows.ps1
+git ls-files --others --exclude-standard
+```
 
-- Không tương thích với thay đổi API, dependency hoặc cách khởi động của các bản Odysseus mới.
-- Phải sửa launcher và process manager sau mỗi lần upstream thay đổi.
-- Khó kiểm soát phiên bản ChromaDB và các thay đổi schema/migration dữ liệu.
-- Tăng độ phức tạp khi chẩn đoán lỗi, cập nhật hoặc khôi phục.
-- Rủi ro ảnh hưởng đến các thành phần Stage 2 vốn đã được kiểm thử ổn định.
+Các lệnh trên chỉ đọc trạng thái; không pull, merge, stash, reset hoặc thay đổi file. Thay `origin/dev` nếu remote/tracking branch thực tế có tên khác. Không chạy lệnh giả định trước khi xác minh remote.
 
-### 8.3. Quyết định kiến trúc tạm thời
+### 8.3. Các hướng thiết kế cần đánh giá
 
-Ưu tiên phương án **ChromaDB standalone tách biệt với môi trường Python của Odysseus**, với các nguyên tắc:
+Chưa chọn hoặc triển khai hướng nào. Cần so sánh ít nhất:
 
-1. Chỉ sử dụng phương thức cài đặt/CLI chính thức và có thể kiểm chứng trên Windows; chưa tự viết giải pháp thay thế khi chưa xác minh khả năng hỗ trợ.
-2. Không cài `chromadb`, `chromadb-client` hoặc dependency của ChromaDB vào `venv` ứng dụng nếu upstream không yêu cầu.
-3. ChromaDB chạy như một dịch vụ độc lập, giao tiếp qua HTTP API mà Odysseus hỗ trợ.
-4. Khóa phiên bản ChromaDB đã kiểm thử; không tự động lấy phiên bản mới nhất mỗi lần khởi động.
-5. Dữ liệu ChromaDB nằm ở vị trí riêng, có quy trình sao lưu trước khi nâng cấp hoặc migration.
-6. Nếu cần tích hợp launcher, chỉ bổ sung lớp khởi chạy/kiểm tra/dừng dịch vụ mỏng. Tránh sửa sâu `launch-windows.ps1` và tránh làm phức tạp `windows-process.psm1`.
-7. Không để launcher quản lý hoặc tác động đến LM Studio.
-8. Nếu upstream bổ sung hỗ trợ Windows chính thức trong tương lai, ưu tiên chuyển sang cách upstream hỗ trợ và loại bỏ phần tùy chỉnh không còn cần thiết.
+1. **Tách phần tùy chỉnh khỏi file upstream:** giữ launcher upstream gần nguyên bản, chuyển tích hợp Windows sang wrapper/module riêng nếu kỹ thuật cho phép.
+2. **Duy trì patch có kiểm soát:** lưu patch rõ ràng, áp dụng và kiểm tra lại sau mỗi lần cập nhật upstream; có thể phát sinh xung đột nên không tự động hóa trước khi thử nghiệm.
+3. **Nhánh tùy chỉnh riêng:** giữ thay đổi Windows trên nhánh riêng và định kỳ tích hợp commit upstream theo quy trình có kiểm soát; cần chấp nhận việc giải quyết xung đột thủ công khi có thay đổi cùng file.
 
-Đây là quyết định kiến trúc định hướng, **chưa phải quyết định triển khai đã được xác nhận**.
+Không nên coi việc commit toàn bộ thay đổi tùy chỉnh trực tiếp lên nhánh tracking `dev` là giải pháp mặc định.
 
-### 8.4. Kế hoạch kiểm chứng trước khi tích hợp
+### 8.4. Quy tắc an toàn tạm thời
 
-**Bước A – Kiểm chứng độc lập, chưa sửa repo Odysseus:**
+- Chưa triển khai chức năng merge/update tự động cho đến khi có chiến lược giữ phần tùy chỉnh được người dùng duyệt.
+- Không tự stash, reset, rebase, cherry-pick hoặc giải quyết conflict.
+- Không xóa hay ghi đè `Odysseus.vbs`, `windows-process.psm1`, `windows-tray.psm1` hoặc file tùy chỉnh khác.
+- Trước khi cập nhật phải xác minh remote, branch, working tree, commit local riêng và file untracked.
+- Nếu chưa chứng minh được cập nhật an toàn, chỉ báo trạng thái và dừng.
 
-- Xác minh nguồn phát hành và cách cài ChromaDB CLI/standalone chính thức trên Windows.
-- Xác minh khả năng ghim phiên bản và nâng cấp có kiểm soát.
-- Chạy thử dịch vụ riêng trên localhost, kiểm tra HTTP API v2 và khả năng lưu dữ liệu vào thư mục chỉ định.
-- Kiểm tra cách dừng dịch vụ và khởi động lại sau khi Windows khởi động lại.
-- Xác minh rõ vị trí dữ liệu và khả năng sao lưu/khôi phục.
-
-**Bước B – Đánh giá tương thích:**
-
-- Đối chiếu phiên bản ChromaDB thử nghiệm với HTTP API v2 mà phiên bản Odysseus hiện tại sử dụng.
-- Kiểm tra các luồng RAG/semantic memory có hoạt động hay không.
-- Kiểm tra trường hợp ChromaDB không khả dụng: ứng dụng có khởi động và fallback đúng như thiết kế upstream hay không.
-
-**Bước C – Chỉ tích hợp khi thử nghiệm đạt:**
-
-- Thiết kế vòng đời dịch vụ độc lập, không dùng chung process group với LM Studio hoặc các tiến trình không thuộc Odysseus.
-- Đảm bảo thứ tự shutdown an toàn và không làm hỏng dữ liệu.
-- Kiểm thử riêng các trường hợp lỗi trước khi đưa vào launcher chính.
-
-### 8.5. Điều kiện dừng
-
-Không triển khai tích hợp nếu:
-
-- Không có phương thức cài đặt Windows đáng tin cậy, có thể ghim phiên bản.
-- Phải duy trì một bộ mã tùy biến lớn hoặc sửa sâu mã nguồn upstream.
-- Không thể xác minh tương thích HTTP API v2.
-- Không có phương án sao lưu/khôi phục dữ liệu rõ ràng.
-- Việc quản lý tiến trình có nguy cơ tác động đến LM Studio hoặc làm mất ổn định Stage 2.
-
-Trong trường hợp đó, tạm thời giữ cơ chế fallback của Odysseus khi ChromaDB không khả dụng, thay vì cố hoàn thiện một giải pháp native Windows thiếu bền vững.
-
-### 8.6. Trạng thái
-
-- [x] Đã nhận diện ChromaDB là dịch vụ riêng, không chỉ là Python dependency.
-- [x] Đã thống nhất ưu tiên tách biệt ChromaDB khỏi `venv` Odysseus.
-- [x] Đã thống nhất không tự động nâng phiên bản ChromaDB cùng mỗi lần cập nhật Odysseus.
-- [x] Đã thống nhất chỉ tích hợp lớp quản lý dịch vụ tối thiểu nếu kiểm chứng thành công.
-- [ ] Chưa xác minh hoàn chỉnh quy trình cài đặt, khóa phiên bản và vận hành ChromaDB standalone trên Windows.
-- [ ] Chưa chỉnh sửa launcher hoặc process manager cho ChromaDB.
-- [ ] Chưa chạy kiểm thử tích hợp với Odysseus.
-
-**Kết luận:** Tính tương thích dài hạn và khả năng bảo trì được ưu tiên hơn việc hoàn thành tích hợp nhanh. Chỉ triển khai sau khi chứng minh được giải pháp Windows ổn định, độc lập và dễ thay thế.
+**Trạng thái:** Đã nhận diện lỗ hổng thiết kế; chưa chọn chiến lược tích hợp. Cần thảo luận và thống nhất trước khi viết code Giai đoạn 3.

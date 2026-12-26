@@ -1,26 +1,24 @@
 # Local AI on laptop with Odysseus
 
-Repo này lưu tài liệu quá trình thiết lập Odysseus trên Windows và các file hỗ trợ chạy ứng dụng native.
+Repo này lưu tài liệu và mã nguồn tùy chỉnh phục vụ quá trình thiết lập Odysseus native trên máy Windows cá nhân của tôi.
 
-## Windows files
+## Các file tùy chỉnh đang dùng trên máy
 
-| File | Chức năng |
-|---|---|
-| `Odysseus.vbs` | Lối tắt khởi chạy PowerShell launcher mà không cần mở lệnh thủ công. |
-| `launch-windows.ps1` | Launcher chính: kiểm tra Python, chuẩn bị môi trường, chạy Odysseus, theo dõi health và quản lý System Tray. |
-| `windows-process.psm1` | Quản lý tiến trình Odysseus và gửi tín hiệu để tắt server an toàn. |
-| `windows-tray.psm1` | Tạo biểu tượng System Tray, cập nhật trạng thái và xử lý các thao tác Open, Check version, Exit. |
+Bốn file trong thư mục `windows/` là các script hỗ trợ đã được tích hợp vào bản Odysseus đang chạy trên máy Windows của tôi:
 
-Các file trên hiện được lưu trong thư mục `windows/`.
+| File trong repo | Vị trí sử dụng trên máy | Chức năng |
+|---|---|---|
+| `windows/Odysseus.vbs` | Thư mục gốc của Odysseus | Khởi chạy PowerShell launcher. |
+| `windows/launch-windows.ps1` | Thư mục gốc của Odysseus | Khởi chạy ứng dụng, kiểm tra tình trạng hoạt động và phối hợp với System Tray. |
+| `windows/scripts/windows-process.psm1` | `scripts/` trong thư mục gốc Odysseus | Quản lý tiến trình server và hỗ trợ tắt server an toàn. |
+| `windows/scripts/windows-tray.psm1` | `scripts/` trong thư mục gốc Odysseus | Quản lý biểu tượng System Tray và các thao tác Open, Check version, Exit. |
 
-## Notes
+**Lưu ý:** Các file trong repo là bản lưu trữ và theo dõi những phần tùy chỉnh đang được sử dụng trên máy cá nhân; chúng không phải một bộ cài đặt độc lập. Cấu trúc thư mục `windows/` ở repo chỉ dùng để sắp xếp mã nguồn. Khi sử dụng, các file được đặt vào những vị trí tương ứng trong thư mục cài đặt Odysseus thực tế. Một số đường dẫn trong script cũng được cấu hình theo môi trường máy hiện tại.
+
+## Tài liệu dự án
 
 - [Kế hoạch giám sát trên Windows](notes/windows-monitoring-plan.md)
 - [Giai đoạn 1 – Khảo sát và thiết kế](notes/Giai%20%C4%91o%E1%BA%A1n%201.md)
 - [Giai đoạn 2 – Triển khai System Tray và quản lý tiến trình](notes/Giai%20%C4%91o%E1%BA%A1n%202.md)
 - [Giai đoạn 3 – Cập nhật upstream](notes/Giai%20%C4%91o%E1%BA%A1n%203.md)
 - [Đánh giá ChromaDB trên Windows](notes/chromadb-windows.md)
-
-## Lưu ý
-
-Các file launcher hiện vẫn chứa một số đường dẫn phụ thuộc vào cấu trúc cài đặt trên máy Windows. Cần đồng bộ các đường dẫn trước khi xem bộ file trong repo là bản có thể tải về và chạy ngay.

@@ -20,6 +20,100 @@ $ErrorActionPreference = "Stop"
 Set-Location -Path $PSScriptRoot
 
 # ------------------------------------------------------------
+# Single-instance and existing-server detection
+# ------------------------------------------------------------
+
+$baseUrl = "http://{0}:{1}" -f $BindHost, $Port
+$healthUrl = "$baseUrl/api/health"
+$mutex = $null
+$ownsMutex = $false
+
+function Test-OdysseusHealth {
+    try {
+        Invoke-RestMethod -Uri $healthUrl -Method Get -TimeoutSec 2 -ErrorAction Stop | Out-Null
+        return $true
+    }
+    catch {
+        return $false
+    }
+}
+
+function Test-OdysseusPortListening {
+    $client = New-Object System.Net.Sockets.TcpClient
+
+    try {
+        $asyncResult = $client.BeginConnect($BindHost, $Port, $null, $null)
+
+        if (-not $asyncResult.AsyncWaitHandle.WaitOne(500)) {
+            return $false
+        }
+
+        $client.EndConnect($asyncResult)
+        return $true
+    }
+    catch {
+        return $false
+    }
+    finally {
+        $client.Dispose()
+    }
+}
+
+# Reuse a healthy instance before doing Python or dependency setup.
+if (Test-OdysseusHealth) {
+    Write-Host "Odysseus is already running. Opening the existing instance."
+    Start-Process -FilePath $baseUrl
+    exit 0
+}
+
+# Derive a stable, installation-specific mutex name.
+$installPath = [System.IO.Path]::GetFullPath($PSScriptRoot).ToLowerInvariant()
+$sha256 = [System.Security.Cryptography.SHA256]::Create()
+
+try {
+    $pathBytes = [System.Text.Encoding]::UTF8.GetBytes($installPath)
+    $pathHash = [BitConverter]::ToString($sha256.ComputeHash($pathBytes)).Replace("-", "")
+}
+finally {
+    $sha256.Dispose()
+}
+
+$mutexName = "Local\Odysseus-$pathHash"
+$createdNew = $false
+$mutex = [System.Threading.Mutex]::new($true, $mutexName, [ref]$createdNew)
+$ownsMutex = $createdNew
+
+if (-not $ownsMutex) {
+    Write-Host "Another Odysseus launcher is already active. Waiting for its server..."
+
+    $deadline = [DateTime]::UtcNow.AddSeconds(45)
+    while ([DateTime]::UtcNow -lt $deadline) {
+        if (Test-OdysseusHealth) {
+            Write-Host "Existing Odysseus instance is ready. Opening it."
+            Start-Process -FilePath $baseUrl
+            exit 0
+        }
+
+        Start-Sleep -Seconds 2
+    }
+
+    Write-Warning "The existing launcher still holds the single-instance lock, but its server is not healthy yet."
+    Write-Warning "No second server was started. Check the existing Odysseus instance and try again."
+    $mutex.Dispose()
+    exit 1
+}
+
+# Do not bind to a port owned by another service or a broken instance.
+if (Test-OdysseusPortListening) {
+    Write-Host ""
+    Write-Host "ERROR: Port $Port is already in use, but it is not serving a healthy Odysseus instance." -ForegroundColor Red
+    Write-Host "No new server was started. Check the process using this port."
+    $mutex.ReleaseMutex()
+    $mutex.Dispose()
+    exit 1
+}
+
+# ------------------------------------------------------------
 # Helper functions
 # ------------------------------------------------------------
 
@@ -327,8 +421,6 @@ if (Test-Path $cudaBase) {
 $env:APP_BIND = $BindHost
 $env:APP_PORT = $Port
 
-$baseUrl = "http://{0}:{1}" -f $BindHost, $Port
-$healthUrl = "$baseUrl/api/health"
 $versionUrl = "$baseUrl/api/version"
 
 $githubCommitUrl = "https://api.github.com/repos/odysseus-dev/odysseus/commits/dev"
@@ -352,6 +444,17 @@ try {
     # Load modules.
     Import-Module $processModule -Force -ErrorAction Stop
     Import-Module $trayModule -Force -ErrorAction Stop
+
+    # Recheck immediately before binding to close the setup-time race.
+    if (Test-OdysseusHealth) {
+        Write-Host "Odysseus became healthy during setup. Opening the existing instance."
+        Start-Process -FilePath $baseUrl
+        return
+    }
+
+    if (Test-OdysseusPortListening) {
+        throw "Port $Port became occupied during setup. Refusing to start a second server."
+    }
 
     # Start server.
     Write-Step "Starting Odysseus server..."
@@ -569,7 +672,7 @@ $onTick = {
 
             Write-Warning "Odysseus server process has exited."
         }
-        
+
         # Stop periodic health checks. Keep Tray available for Exit.
         if ($state.Tray.Timer) {
         $state.Tray.Timer.Stop()
@@ -599,7 +702,7 @@ $onTick = {
                     catch {
                         Write-Warning "Could not open the default browser: $($_.Exception.Message)"
                     }
-                
+
 
                 if ($state.Tray.Timer) {
                     $state.Tray.Timer.Interval = 30000
@@ -774,5 +877,18 @@ finally {
                 -State "Error" `
                 -Message "Server still running - try Exit again"
         }
+    }
+
+    if ($mutex -and $ownsMutex) {
+        try {
+            $mutex.ReleaseMutex()
+        }
+        catch {
+            Write-Warning "Could not release the Odysseus single-instance lock: $($_.Exception.Message)"
+        }
+    }
+
+    if ($mutex) {
+        $mutex.Dispose()
     }
 }

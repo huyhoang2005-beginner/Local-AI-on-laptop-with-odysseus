@@ -1,6 +1,6 @@
 # Giai đoạn 2 – Triển khai System Tray và quản lý trạng thái Odysseus trên Windows
 
-> **Trạng thái cập nhật 26/12/2026:** Giai đoạn 2 đã hoàn thành theo các bài kiểm thử tích hợp do người dùng thực hiện. Tính năng hỏi xác nhận và cập nhật/merge từ upstream được chuyển thành hạng mục triển khai tiếp theo, không còn để dành cho một giai đoạn xa hơn.
+> **Trạng thái cập nhật 26/12/2026:** Giai đoạn 2 đã hoàn thành theo các bài kiểm thử tích hợp do người dùng thực hiện. Hạng mục hỏi xác nhận và cập nhật/đồng bộ mã nguồn từ upstream được tách thành Giai đoạn 3.
 > **Repository:** Tài liệu tiến độ của người dùng. Không chứa mã nguồn Odysseus và không phải bản fork.
 
 ## 1. Mục tiêu
@@ -104,52 +104,8 @@ Các thay đổi cuối trong launcher đều đã qua PowerShell Parser với k
 
 Các ghi chú lịch sử ở những mục cũ từng ghi “chưa hoàn thành/chờ kiểm thử” phản ánh trạng thái tại thời điểm viết; kết quả ở Mục 4 và Mục 6 là trạng thái mới nhất, thay thế các nhận định cũ đó.
 
----
+## 7. Chuyển tiếp sang Giai đoạn 3
 
-## 7. Tính năng tiếp theo: Check version → hỏi xác nhận → cập nhật/merge
+Giai đoạn 2 đã hoàn tất. Hạng mục mở rộng **Check version → hỏi xác nhận → cập nhật/đồng bộ với upstream** được quản lý riêng trong tài liệu [Giai đoạn 3](Giai%20%C4%91o%E1%BA%A1n%203.md).
 
-Người dùng quyết định triển khai luôn tính năng mở rộng này sau khi chốt Giai đoạn 2.
-
-### 7.1. Luồng sử dụng mong muốn
-
-1. Người dùng chọn **Check version** trong System Tray.
-2. Odysseus kiểm tra commit local và commit mới nhất trên upstream branch `dev`.
-3. Nếu local đã cập nhật, thông báo không có bản mới.
-4. Nếu upstream có commit mới và local có thể cập nhật an toàn, hiển thị thông tin commit và hỏi người dùng có muốn merge/cập nhật hay không.
-5. Chỉ khi người dùng xác nhận rõ ràng mới thực hiện cập nhật.
-6. Nếu người dùng từ chối, đóng hộp thoại và giữ nguyên mã nguồn local.
-7. Sau khi cập nhật thành công, thông báo kết quả và commit mới.
-
-### 7.2. Quy tắc Git an toàn
-
-Trước khi triển khai phải xác định chính xác trạng thái repository local và upstream. Quy trình dự kiến:
-
-- Xác nhận đúng repository `C:\Users\ASUS\odysseus`, đúng branch `dev` và đúng remote upstream.
-- Fetch thông tin mới nhất từ remote trước khi quyết định có cập nhật.
-- Kiểm tra `git status`, branch hiện tại, upstream tracking và quan hệ giữa local HEAD với `origin/dev`.
-- Chỉ cho phép cập nhật theo kiểu **fast-forward only** khi local đang đứng sau upstream và không có commit local phân kỳ.
-- Không dùng force push, force reset, hard reset, tự động stash, discard hoặc checkout cưỡng ép.
-- Nếu có thay đổi tracked chưa commit, commit local phân kỳ, merge/rebase đang dở, conflict hoặc trạng thái Git không rõ ràng, dừng lại và thông báo; không tự sửa repository.
-- Có thể tồn tại file untracked do người dùng chủ động tạo, ví dụ `Odysseus.vbs`. Không được xóa hoặc ghi đè file này. Cần kiểm tra an toàn đối với file untracked và trường hợp file trùng đường dẫn với nội dung upstream trước khi cho phép cập nhật.
-- Nếu thao tác cập nhật thất bại, giữ nguyên dữ liệu; báo lỗi cụ thể và hướng dẫn xử lý thủ công.
-- Không tự khởi động lại Odysseus sau cập nhật trừ khi có thiết kế và xác nhận riêng.
-
-### 7.3. Nguyên tắc giao diện và xác nhận
-
-- Dùng hộp thoại xác nhận Windows phù hợp với launcher hiện tại.
-- Nội dung phải cho biết local commit, upstream commit và số lượng commit đang chờ cập nhật nếu xác định được.
-- Nút xác nhận phải thể hiện rõ hành động cập nhật; Cancel/No không thay đổi mã nguồn.
-- Không gộp thao tác kiểm tra và cập nhật thành hành động tự động không có xác nhận.
-- Nếu repository không ở trạng thái an toàn, chỉ hiển thị lý do và không đưa ra lựa chọn cập nhật có thể gây rủi ro.
-
-### 7.4. Trình tự triển khai
-
-1. Đọc lại phiên bản mới nhất của `launch-windows.ps1`, `windows-tray.psm1` và các phần liên quan đến Check version.
-2. Xác minh cách launcher hiện lấy local commit và upstream commit; không đoán cấu trúc remote hoặc branch.
-3. Thiết kế hàm kiểm tra Git working tree và phân loại các trạng thái fast-forward, up-to-date, diverged, dirty và unsafe untracked.
-4. Thiết kế hộp thoại hỏi xác nhận sau khi có kết quả kiểm tra an toàn.
-5. Thực hiện cập nhật bằng fast-forward only; tuyệt đối không force.
-6. Kiểm tra parser, mô phỏng các kết quả Git an toàn/không an toàn mà không ghi đè dữ liệu người dùng.
-7. Chỉ sau đó mới thử cập nhật thật khi có commit upstream mới và người dùng xác nhận.
-
-**Phạm vi hiện tại:** Đây là hạng mục triển khai kế tiếp được người dùng yêu cầu thực hiện ngay sau khi chốt Giai đoạn 2. Không còn trì hoãn tính năng này sang một giai đoạn xa hơn.
+Giai đoạn 3 sẽ tập trung vào quy trình cập nhật Git an toàn, chỉ thực hiện sau khi người dùng xác nhận và không ghi đè dữ liệu local.

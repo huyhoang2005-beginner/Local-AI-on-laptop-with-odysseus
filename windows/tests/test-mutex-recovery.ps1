@@ -76,8 +76,10 @@ try {
         $probe = $null
         throw "A second process unexpectedly acquired a Mutex that was still held."
     }
-    Close-OdysseusMutexLock -Lock $probe
-    $probe = $null
+    # Keep this non-owning handle open while the child is terminated.
+    # Otherwise the kernel Mutex object can be destroyed when the child's
+    # final handle closes, and the next constructor creates a brand-new
+    # Mutex instead of observing abandonment on the original object.
 
     Write-Host "[3/5] Force-terminating the owner while it still holds the Mutex..."
     Stop-Process -Id $child.Id -Force
@@ -92,6 +94,11 @@ try {
     if (-not $testLock.WasAbandoned) {
         throw "FAIL: AbandonedMutexException was not observed."
     }
+
+    # The recovery helper now owns the abandoned Mutex; the probe only held
+    # an additional handle and never owned it, so dispose that handle now.
+    Close-OdysseusMutexLock -Lock $probe
+    $probe = $null
 
     Write-Host "[5/5] Releasing the recovered Mutex and verifying clean reacquisition..."
     Close-OdysseusMutexLock -Lock $testLock

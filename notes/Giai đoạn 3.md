@@ -1,130 +1,164 @@
-# Giai đoạn 3 – Quản lý cập nhật Odysseus và đồng bộ với upstream
+# Giai đoạn 3 – Hoàn thiện launcher Windows và tích hợp cập nhật upstream
 
-> **Trạng thái:** Chưa triển khai. Đây là giai đoạn tiếp theo sau khi Giai đoạn 2 hoàn tất.
-> **Repository:** Tài liệu tiến độ của người dùng. Không chứa mã nguồn Odysseus và không phải bản fork.
+> **Trạng thái:** Đã thống nhất kế hoạch; chưa bắt đầu triển khai.
+> **Repository:** Tài liệu tiến độ và mã tùy chỉnh của người dùng. Đây không phải bản fork của Odysseus.
+> **Mục tiêu:** Giữ launcher upstream nguyên bản, duy trì launcher Windows riêng và xây dựng quy trình cập nhật upstream an toàn, có kiểm thử trước khi áp dụng vào thư mục cài đặt chính.
 
 ## 1. Mục tiêu
 
-Mở rộng chức năng **Check version** trong System Tray để người dùng có thể chủ động cập nhật mã nguồn Odysseus từ upstream sau khi xem thông tin phiên bản và xác nhận.
+Giai đoạn 3 có hai mục tiêu liên quan:
 
-Luồng mong muốn:
+1. Hoàn thiện độ ổn định của launcher Windows hiện tại mà không tái cấu trúc không cần thiết.
+2. Tách phần khởi chạy/tích hợp Windows khỏi file launcher được upstream theo dõi, từ đó giảm xung đột khi cập nhật mã nguồn Odysseus từ nhánh `dev`.
 
-1. Người dùng chọn **Check version** trong System Tray.
-2. Odysseus kiểm tra commit local và commit mới nhất trên upstream branch dev.
-3. Nếu local đã cập nhật, thông báo không có bản mới.
-4. Nếu upstream có commit mới và repository có thể cập nhật an toàn, hiển thị thông tin commit và hỏi người dùng có muốn cập nhật hay không.
-5. Chỉ thực hiện cập nhật sau khi người dùng xác nhận rõ ràng.
-6. Nếu người dùng từ chối, đóng hộp thoại và giữ nguyên mã nguồn local.
-7. Sau khi cập nhật thành công, thông báo kết quả và commit mới.
+Sau khi hoàn thành, người dùng vẫn chủ động kiểm tra phiên bản và xác nhận trước khi cập nhật. Không tự động merge chỉ vì phát hiện upstream có commit mới.
 
-## 2. Phạm vi triển khai
+## 2. Kiến trúc mục tiêu
 
-- Tái sử dụng mục **Check version** hiện có trong System Tray.
-- Bổ sung bước đánh giá trạng thái Git trước khi cập nhật.
-- Bổ sung hộp thoại xác nhận cập nhật.
-- Đồng bộ mã nguồn local với upstream bằng cơ chế an toàn.
-- Thông báo rõ kết quả hoặc lý do không thể cập nhật.
+Dự kiến chuyển sang cấu trúc:
 
-Không thay đổi logic AI, model, provider hoặc cấu trúc vận hành của LM Studio.
+- `launch-windows.ps1`: giữ nguyên bản upstream, không chỉnh sửa trực tiếp.
+- `odysseus-tray.ps1`: launcher Windows riêng, được gọi bởi `Odysseus.vbs`; chứa phần setup cần thiết và điều phối server cùng System Tray.
+- `scripts/windows-process.psm1`: tiếp tục quản lý tiến trình server và graceful shutdown.
+- `scripts/windows-tray.psm1`: tiếp tục quản lý biểu tượng System Tray và menu.
 
-## 3. Quy tắc Git an toàn
+Không tạo `windows-integration.psm1` ngay từ đầu. Chỉ cân nhắc tách module điều phối nếu sau khi triển khai, `odysseus-tray.ps1` thực sự khó bảo trì.
 
-Trước khi triển khai phải xác định chính xác trạng thái repository local và upstream. Không được giả định tên remote hoặc tracking branch khi chưa kiểm tra.
+### 2.1. Theo dõi nguồn gốc launcher riêng
 
-Quy trình dự kiến:
+Khi tạo `odysseus-tray.ps1`, phải ghi rõ commit upstream chính xác đã dùng làm cơ sở sao chép logic setup. Không chỉ ghi tên branch `dev`, vì branch tiếp tục thay đổi.
 
-- Xác nhận đúng repository C:\Users\ASUS\odysseus, đúng branch dev và đúng remote upstream.
-- Fetch thông tin mới nhất từ remote trước khi quyết định có cập nhật.
-- Kiểm tra git status, branch hiện tại, upstream tracking và quan hệ giữa local HEAD với upstream HEAD.
-- Chỉ cho phép cập nhật theo kiểu **fast-forward only** khi local đang đứng sau upstream và không có commit local phân kỳ.
-- Không dùng force push, force reset, hard reset, tự động stash, discard hoặc checkout cưỡng ép.
-- Nếu có thay đổi tracked chưa commit, commit local phân kỳ, merge/rebase đang dở, conflict hoặc trạng thái Git không rõ ràng, dừng lại và thông báo; không tự sửa repository.
-- Có thể tồn tại file untracked do người dùng chủ động tạo, ví dụ Odysseus.vbs. Không được xóa hoặc ghi đè file này. Phải kiểm tra trường hợp file untracked trùng đường dẫn với nội dung upstream trước khi cho phép cập nhật.
-- Nếu thao tác cập nhật thất bại, báo lỗi cụ thể và không tự ý thực hiện biện pháp khôi phục có nguy cơ làm mất dữ liệu.
-- Không tự khởi động lại Odysseus sau cập nhật trừ khi có thiết kế và xác nhận riêng.
-
-## 4. Nguyên tắc giao diện và xác nhận
-
-- Dùng hộp thoại xác nhận Windows phù hợp với launcher hiện tại.
-- Nội dung cần cho biết local commit, upstream commit và số lượng commit đang chờ cập nhật nếu xác định được.
-- Nút xác nhận phải thể hiện rõ hành động cập nhật; Cancel/No không thay đổi mã nguồn.
-- Không gộp thao tác kiểm tra và cập nhật thành hành động tự động không có xác nhận.
-- Nếu repository không ở trạng thái an toàn, chỉ hiển thị lý do và không đưa ra lựa chọn cập nhật có thể gây rủi ro.
-
-## 5. Trình tự triển khai
-
-1. Đọc lại phiên bản mới nhất của launch-windows.ps1, windows-tray.psm1 và các phần liên quan đến Check version.
-2. Xác minh cách launcher hiện lấy local commit và upstream commit; kiểm tra remote/branch thực tế, không đoán cấu hình.
-3. Thiết kế hàm kiểm tra Git working tree và phân loại các trạng thái: up-to-date, fast-forward, diverged, dirty và unsafe untracked.
-4. Thiết kế hộp thoại hỏi xác nhận sau khi có kết quả kiểm tra an toàn.
-5. Thực hiện cập nhật bằng fast-forward only; tuyệt đối không force.
-6. Kiểm tra PowerShell Parser và mô phỏng các kết quả Git an toàn/không an toàn mà không ghi đè dữ liệu người dùng.
-7. Chỉ thử cập nhật thật khi có commit upstream mới và người dùng xác nhận.
-
-## 6. Điều kiện hoàn thành
-
-- Check version phân biệt chính xác trạng thái đã cập nhật và có commit mới.
-- Khi có bản mới, người dùng được xem thông tin và phải xác nhận trước khi cập nhật.
-- Từ chối cập nhật không làm thay đổi repository.
-- Chỉ fast-forward khi repository sạch và trạng thái Git an toàn.
-- Các trạng thái không an toàn được phát hiện và dừng lại, không tự sửa.
-- Không mất hoặc ghi đè file người dùng, đặc biệt là Odysseus.vbs.
-- Không ảnh hưởng LM Studio.
-- Có kiểm tra cú pháp và kiểm thử thực tế phù hợp trước khi chốt giai đoạn.
-
-## 7. Nguyên tắc không thay đổi
-
-- Không tự động cập nhật khi chỉ kiểm tra phiên bản.
-- Không force, reset hard, discard hoặc tự động stash.
-- Không tự giải quyết conflict.
-- Không tự khởi động lại server sau cập nhật.
-- Không dừng hoặc can thiệp LM Studio.
-
-## 8. Vấn đề kiến trúc cần giải quyết trước khi triển khai cập nhật
-
-### 8.1. Vì sao quy tắc fast-forward hiện tại chưa đủ
-
-Giai đoạn 2 đã tùy chỉnh `launch-windows.ps1`, trong khi đây là file được Git theo dõi và upstream cũng tiếp tục thay đổi file này. Vì vậy, quy tắc hiện tại “working tree phải sạch và local phải fast-forward được” có thể khiến tính năng cập nhật bị chặn trong chính cấu hình đang sử dụng:
-
-- Nếu phần tùy chỉnh vẫn là thay đổi chưa commit, kiểm tra working tree sẽ phát hiện tracked modification và phải dừng.
-- Nếu phần tùy chỉnh được commit trực tiếp trên nhánh `dev`, local có thể phân kỳ với upstream; fast-forward-only sẽ không thể tự đưa hai nhánh hội tụ.
-- Các module Windows tự tạo hiện là file untracked. Cần bảo vệ chúng khỏi bị ghi đè nếu upstream sau này tạo file trùng đường dẫn.
-
-Đây không phải lỗi của fast-forward-only; đây là vấn đề chưa có chiến lược lưu giữ và tích hợp phần tùy chỉnh lâu dài.
-
-### 8.2. Kiểm tra cần thực hiện trước khi chọn chiến lược
-
-Trên máy local, cần cập nhật thông tin Git và xem tối thiểu:
+Mỗi lần cập nhật cần đối chiếu phiên bản launcher upstream cũ và mới, ví dụ:
 
 ```powershell
-git status --short --branch
-git remote -v
-git branch -vv
-git log --oneline --decorate --graph -20
-git log --oneline origin/dev..HEAD
-git log --oneline HEAD..origin/dev
-git diff -- launch-windows.ps1
-git ls-files --others --exclude-standard
+git diff <commit-cu> <commit-moi> -- launch-windows.ps1
 ```
 
-Các lệnh trên chỉ đọc trạng thái; không pull, merge, stash, reset hoặc thay đổi file. Thay `origin/dev` nếu remote/tracking branch thực tế có tên khác. Không chạy lệnh giả định trước khi xác minh remote.
+Sau đó đánh giá thủ công những thay đổi liên quan đến Python, virtual environment, dependency, setup, CUDA và cách khởi chạy server để port phần cần thiết sang launcher riêng. Không chép mù toàn bộ launcher upstream vào file tùy chỉnh.
 
-### 8.3. Các hướng thiết kế cần đánh giá
+## 3. Giai đoạn 1 – Sửa lỗi trên launcher hiện tại
 
-Chưa chọn hoặc triển khai hướng nào. Cần so sánh ít nhất:
+**Mục tiêu:** Sửa các lỗi đã thống nhất trước khi thay đổi kiến trúc.
 
-1. **Tách phần tùy chỉnh khỏi file upstream:** giữ launcher upstream gần nguyên bản, chuyển tích hợp Windows sang wrapper/module riêng nếu kỹ thuật cho phép.
-2. **Duy trì patch có kiểm soát:** lưu patch rõ ràng, áp dụng và kiểm tra lại sau mỗi lần cập nhật upstream; có thể phát sinh xung đột nên không tự động hóa trước khi thử nghiệm.
-3. **Nhánh tùy chỉnh riêng:** giữ thay đổi Windows trên nhánh riêng và định kỳ tích hợp commit upstream theo quy trình có kiểm soát; cần chấp nhận việc giải quyết xung đột thủ công khi có thay đổi cùng file.
+Các công việc:
 
-Không nên coi việc commit toàn bộ thay đổi tùy chỉnh trực tiếp lên nhánh tracking `dev` là giải pháp mặc định.
+- [ ] Thêm Mutex chống khởi chạy nhiều launcher cùng lúc.
+- [ ] Khi phát hiện một launcher/server đã hoạt động, kiểm tra trạng thái đó trước khi mở trình duyệt; không mở thêm server hoặc tạo thêm Tray.
+- [ ] Giải phóng Mutex đúng cách khi launcher thoát, kể cả khi có lỗi.
+- [ ] Xử lý giá trị commit `"unknown"` như trạng thái không xác định, không coi đó là một commit hợp lệ để so sánh.
+- [ ] Bổ sung `catch` để ghi nhận và thông báo lỗi phù hợp; bảo đảm cleanup hiện có vẫn được thực hiện.
+- [ ] Kiểm thử các tình huống khởi chạy bình thường, mở launcher lần hai, server đã chạy, lỗi khởi động và thoát ứng dụng.
 
-### 8.4. Quy tắc an toàn tạm thời
+**Ràng buộc:** Chỉ sửa tối thiểu trên launcher hiện tại. Không chuyển closure như `$onTick` sang module khác trong bước này. Bảo toàn các hành vi đã kiểm thử ở Giai đoạn 2, đặc biệt là `CTRL_BREAK_EVENT`, graceful shutdown, không tự khởi động lại và không ảnh hưởng LM Studio.
 
-- Chưa triển khai chức năng merge/update tự động cho đến khi có chiến lược giữ phần tùy chỉnh được người dùng duyệt.
-- Không tự stash, reset, rebase, cherry-pick hoặc giải quyết conflict.
-- Không xóa hay ghi đè `Odysseus.vbs`, `windows-process.psm1`, `windows-tray.psm1` hoặc file tùy chỉnh khác.
-- Trước khi cập nhật phải xác minh remote, branch, working tree, commit local riêng và file untracked.
-- Nếu chưa chứng minh được cập nhật an toàn, chỉ báo trạng thái và dừng.
+## 4. Giai đoạn 2 – Thử nghiệm cập nhật upstream trên bản sao và merge
 
-**Trạng thái:** Đã nhận diện lỗ hổng thiết kế; chưa chọn chiến lược tích hợp. Cần thảo luận và thống nhất trước khi viết code Giai đoạn 3.
+**Mục tiêu:** Xác minh việc cập nhật mã nguồn và chuyển sang launcher riêng mà không làm hỏng môi trường đang sử dụng.
+
+### 4.1. Chuẩn bị an toàn
+
+- [ ] Ghi nhận commit hiện tại, branch, remote và trạng thái working tree.
+- [ ] Sao lưu `.env` và thư mục `data/`; không đưa dữ liệu hoặc bí mật vào Git.
+- [ ] Tạo bản sao thư mục cài đặt Odysseus để thử nghiệm độc lập.
+- [ ] Tạo virtual environment mới trong bản sao; không dùng chung venv của thư mục chính.
+- [ ] Xác minh các file cần thiết và dung lượng lưu trữ trước khi tiếp tục.
+
+Không thực hiện thao tác cập nhật trực tiếp trên thư mục cài đặt chính trong giai đoạn thử nghiệm.
+
+### 4.2. Cập nhật trên bản sao
+
+- [ ] Fetch và xác minh commit mới nhất của đúng upstream remote và branch `dev`.
+- [ ] Cập nhật mã nguồn trên bản sao theo quy trình fast-forward an toàn; không force, reset hard hoặc discard thay đổi.
+- [ ] Đọc diff giữa commit upstream làm cơ sở trước đó và commit mới, tập trung vào `launch-windows.ps1`, setup Python, venv, dependency và lệnh khởi chạy server.
+- [ ] Tạo `odysseus-tray.ps1` từ logic launcher upstream mới, đồng thời giữ phần tích hợp Windows riêng.
+- [ ] Ghi lại commit upstream dùng làm cơ sở của `odysseus-tray.ps1`.
+
+### 4.3. Tích hợp Ensure-AppVenv đúng thời điểm
+
+Không port `Ensure-AppVenv` như một bước độc lập trước khi cập nhật mã upstream.
+
+Hàm này phụ thuộc vào các thành phần đi kèm, trong đó có `scripts/check_no_orjson.py` và các file requirements/bootstrap tương ứng. Nếu script guard chưa tồn tại hoặc không tương thích, launcher có thể dừng với lỗi dependency guard.
+
+Vì vậy:
+
+- [ ] Chỉ tích hợp `Ensure-AppVenv` sau khi bản sao đã có đầy đủ script và requirements tương ứng từ upstream.
+- [ ] Kiểm tra rõ mã thoát của dependency guard; phân biệt trường hợp package bị cấm với trường hợp script không tồn tại hoặc thực thi thất bại.
+- [ ] Giữ cơ chế backup/restore venv và bảo toàn `.env`, `data/`, `logs/` theo logic upstream đã xác minh.
+- [ ] Kiểm thử trường hợp venv mới, venv hợp lệ và venv cần tạo lại.
+- [ ] Không xóa venv cũ hoặc dữ liệu người dùng nếu quá trình tạo/cài venv mới thất bại.
+
+### 4.4. Kiểm thử bản sao
+
+Chỉ xem xét merge khi bản sao vượt qua các kiểm tra phù hợp:
+
+- [ ] PowerShell Parser và các kiểm tra cú pháp liên quan.
+- [ ] Setup/kiểm tra virtual environment và dependency.
+- [ ] Khởi chạy server và health endpoint.
+- [ ] System Tray, Open và Check version.
+- [ ] Graceful shutdown và giải phóng cổng.
+- [ ] Không dừng hoặc can thiệp LM Studio.
+- [ ] Không làm mất `.env`, `data/` hoặc file tùy chỉnh.
+
+### 4.5. Merge vào repository chính
+
+Sau khi thử nghiệm đạt yêu cầu:
+
+- [ ] Kiểm tra lại trạng thái repository chính, branch `dev`, remote và commit local.
+- [ ] Xác nhận cập nhật có thể thực hiện bằng fast-forward only.
+- [ ] Nếu có thay đổi local chưa commit, commit phân kỳ, conflict hoặc file untracked có nguy cơ trùng đường dẫn, dừng và xử lý riêng sau khi trao đổi; không tự stash, reset, rebase hoặc ghi đè.
+- [ ] Thực hiện fast-forward merge `origin/dev` vào repository chính.
+- [ ] Đồng bộ `odysseus-tray.ps1` theo các thay đổi upstream đã được kiểm chứng.
+- [ ] Kiểm thử lại trên thư mục cài đặt chính sau khi cập nhật.
+
+**Điều kiện bắt buộc:** Không merge chỉ vì fetch thấy có commit mới. Chỉ merge sau khi bản sao thử nghiệm đã xác nhận tương thích. Nếu thử nghiệm thất bại, repository và môi trường chính phải giữ nguyên.
+
+## 5. Giai đoạn 3 – Cải thiện log, trạng thái và Tray
+
+**Mục tiêu:** Tăng khả năng quan sát và giữ giao diện phản hồi trong lúc server khởi động hoặc tắt.
+
+- [ ] Ghi log launcher ra file để hỗ trợ chẩn đoán khi cửa sổ console bị ẩn.
+- [ ] Cải thiện trạng thái `Starting`, `Running` và `Error`; tránh báo Error quá sớm khi server vẫn đang khởi động.
+- [ ] Tránh để thao tác Check version gọi mạng đồng bộ làm treo message loop của Tray.
+- [ ] Tránh để thao tác Exit chặn giao diện trong suốt thời gian chờ server tắt.
+- [ ] Điều chỉnh thời gian chờ shutdown: launcher hiện chờ 90 giây trong khi server có thể cho phép shutdown tối đa 900 giây.
+- [ ] Thiết kế việc chờ shutdown theo cách không khóa giao diện; hiển thị trạng thái và cho phép theo dõi tiến trình.
+- [ ] Tiếp tục ưu tiên graceful shutdown bằng `CTRL_BREAK_EVENT`; không chuyển sang force kill như cách xử lý mặc định.
+
+## 6. Giai đoạn 4 – Đánh giá tái cấu trúc
+
+Sau khi các giai đoạn trên ổn định:
+
+- [ ] Đánh giá độ dài và mức độ phức tạp của `odysseus-tray.ps1`.
+- [ ] Chỉ tạo `windows-integration.psm1` nếu việc tách thực sự giúp bảo trì dễ hơn.
+- [ ] Nếu tách module, xác định rõ biến, tham số, callback và phạm vi closure; kiểm thử lại các luồng bị ảnh hưởng.
+- [ ] Không tái cấu trúc chỉ để đạt một cấu trúc module đẹp hơn.
+
+## 7. Các nguyên tắc an toàn xuyên suốt
+
+1. Giữ `launch-windows.ps1` nguyên bản upstream; không chỉnh sửa trực tiếp file này trong kiến trúc mục tiêu.
+2. `Odysseus.vbs` gọi launcher riêng `odysseus-tray.ps1`.
+3. Không tự động merge khi chỉ kiểm tra phiên bản; mọi cập nhật cần xác nhận rõ ràng của người dùng.
+4. Chỉ cập nhật repository chính sau khi thử nghiệm trên bản sao thành công.
+5. Chỉ dùng fast-forward khi trạng thái Git an toàn; không force, hard reset, tự động stash hoặc tự giải quyết conflict.
+6. Bảo toàn `.env`, `data/`, `logs/` và các file tùy chỉnh.
+7. Giữ nguyên hành vi graceful shutdown bằng `CTRL_BREAK_EVENT`; không force kill server.
+8. Không tự khởi động lại server sau cập nhật nếu chưa có thiết kế và xác nhận riêng.
+9. Không can thiệp LM Studio.
+10. Không thay đổi logic AI, model, provider hoặc cấu hình phục vụ model trong phạm vi giai đoạn này.
+
+## 8. Tiêu chí hoàn thành Giai đoạn 3
+
+- Launcher hiện tại đã xử lý đúng Mutex, commit `unknown` và lỗi phát sinh.
+- Launcher upstream được giữ nguyên; launcher Windows riêng hoạt động qua `Odysseus.vbs`.
+- Có ghi nhận commit upstream làm cơ sở cho launcher riêng và quy trình đối chiếu diff giữa các phiên bản.
+- Việc cập nhật đã được thử nghiệm trên bản sao với venv mới trước khi merge vào repository chính.
+- Quy trình merge chỉ fast-forward khi an toàn và có sự xác nhận của người dùng.
+- Log, trạng thái và Tray không bị khóa trong các thao tác mạng hoặc shutdown kéo dài.
+- Các chức năng đã hoàn thành ở Giai đoạn 2 tiếp tục hoạt động.
+- Không mất dữ liệu local và không ảnh hưởng LM Studio.
+
+## 9. Trạng thái và bước tiếp theo
+
+**Kế hoạch đã được người dùng thống nhất; chưa có hạng mục nào của kế hoạch mới được triển khai.**
+
+Bước tiếp theo: bắt đầu Giai đoạn 1, kiểm tra phiên bản launcher hiện tại và sửa lần lượt Mutex, xử lý commit `unknown`, rồi bổ sung `catch`. Sau mỗi thay đổi cần kiểm tra cú pháp và kiểm thử trước khi chuyển sang mục tiếp theo.

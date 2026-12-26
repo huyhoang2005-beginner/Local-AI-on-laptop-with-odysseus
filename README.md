@@ -1,6 +1,7 @@
 # Local AI on laptop with Odysseus
 
-Repo này lưu tài liệu và mã nguồn tùy chỉnh phục vụ quá trình thiết lập Odysseus native trên máy Windows cá nhân của tôi.
+Repo này lưu tài liệu và mã nguồn tùy chỉnh phục vụ quá trình thiết lập Odysseus native trên máy Windows cá nhân của tôi. Dự án này sẽ giải quyết vân đề cho người dùng bản native window, không còn tốn quá nhiều tài nguyên như docker, đóng tắt, và cập nhật được tích hợp qua system tray. 
+Lưu ý: Các thành phần khác của Odysseus vẫn sẽ hoạt động dựa trên repo gốc.
 
 ## Các file tùy chỉnh đang dùng trên máy
 

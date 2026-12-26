@@ -5,7 +5,7 @@
 # Or use pwsh.exe instead of powershell.exe when running PowerShell 7.
 
 $ErrorActionPreference = "Stop"
-$modulePath = Join-Path (Split-Path -Parent $PSScriptRoot) "scripts\windows-mutex.psm1"
+$modulePath = Join-Path $PSScriptRoot "..\..\scripts\windows-mutex.psm1"
 Import-Module $modulePath -Force -ErrorAction Stop
 
 $mutexName = "Local\Odysseus-Mutex-Recovery-Test-$([guid]::NewGuid().ToString('N'))"
@@ -23,9 +23,21 @@ New-Item -ItemType Directory -Path $tempRoot -Force | Out-Null
 param([string]$Name, [string]$ReadyFile)
 $ErrorActionPreference = "Stop"
 $created = $false
-$held = [System.Threading.Mutex]::new($true, $Name, [ref]$created)
-Set-Content -LiteralPath $ReadyFile -Value "OWNED" -Encoding ASCII
-while ($true) { Start-Sleep -Seconds 1 }
+$held = [System.Threading.Mutex]::new($false, $Name, [ref]$created)
+
+if (-not $created) {
+    throw "The test Mutex already existed; refusing to test an unexpected object."
+}
+
+# Explicitly acquire ownership before notifying the parent. This prevents the
+# parent from killing the child before it actually owns the Mutex.
+[void]$held.WaitOne()
+Set-Content -LiteralPath $ReadyFile -Value "OWNED:$PID" -Encoding ASCII
+
+# Keep the same PowerShell thread alive while it owns the Mutex.
+while ($true) {
+    [System.Threading.Thread]::Sleep(1000)
+}
 '@ | Set-Content -LiteralPath $childScript -Encoding UTF8
 
 try {
@@ -51,6 +63,12 @@ try {
         throw "Child process did not acquire the Mutex within 15 seconds."
     }
 
+    $readyValue = (Get-Content -LiteralPath $readyFile -Raw).Trim()
+    if ($readyValue -ne "OWNED:$($child.Id)") {
+        throw "Child readiness marker is invalid. Expected OWNED:$($child.Id), received '$readyValue'."
+    }
+
+    Write-Host "      Child PID $($child.Id) confirmed ownership."
     Write-Host "[2/5] Confirming a second owner cannot acquire it while held..."
     $probe = New-OdysseusMutexLock -Name $mutexName
     if ($probe.IsOwner) {

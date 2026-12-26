@@ -4,16 +4,17 @@ Repo này lưu tài liệu và mã nguồn tùy chỉnh phục vụ quá trình 
 
 ## Các file tùy chỉnh đang dùng trên máy
 
-Bốn file trong thư mục `windows/` là các script hỗ trợ đã được tích hợp vào bản Odysseus đang chạy trên máy Windows của tôi:
+Năm file trong thư mục `windows/` là các script hỗ trợ đã được tích hợp hoặc chuẩn bị tích hợp vào bản Odysseus trên máy Windows:
 
 | File trong repo | Vị trí sử dụng trên máy | Chức năng |
 |---|---|---|
 | `windows/Odysseus.vbs` | Thư mục gốc của Odysseus | Khởi chạy PowerShell launcher. |
 | `windows/launch-windows.ps1` | Thư mục gốc của Odysseus | Khởi chạy ứng dụng, kiểm tra tình trạng hoạt động và phối hợp với System Tray. |
+| `windows/scripts/check_no_orjson.py` | `scripts/` trong thư mục gốc Odysseus | Kiểm tra môi trường Python và dependency graph, ngăn các package `orjson`, `chromadb` và `chromadb-client` xuất hiện ngoài dự kiến. |
 | `windows/scripts/windows-process.psm1` | `scripts/` trong thư mục gốc Odysseus | Quản lý tiến trình server và hỗ trợ tắt server an toàn. |
 | `windows/scripts/windows-tray.psm1` | `scripts/` trong thư mục gốc Odysseus | Quản lý biểu tượng System Tray và các thao tác Open, Check version, Exit. |
 
-**Lưu ý:** Các file trong repo là bản lưu trữ và theo dõi những phần tùy chỉnh đang được sử dụng trên máy cá nhân; chúng không phải một bộ cài đặt độc lập. Cấu trúc thư mục `windows/` ở repo chỉ dùng để sắp xếp mã nguồn. Khi sử dụng, các file được đặt vào những vị trí tương ứng trong thư mục cài đặt Odysseus thực tế. Một số đường dẫn trong script cũng được cấu hình theo môi trường máy hiện tại.
+**Lưu ý:** Các file trong repo là bản lưu trữ và theo dõi những phần tùy chỉnh đang được sử dụng hoặc chuẩn bị sử dụng trên máy cá nhân; chúng không phải một bộ cài đặt độc lập. Cấu trúc thư mục `windows/` ở repo chỉ dùng để sắp xếp mã nguồn. Khi sử dụng, các file được đặt vào những vị trí tương ứng trong thư mục cài đặt Odysseus thực tế. Một số đường dẫn trong script cũng được cấu hình theo môi trường máy hiện tại.
 
 ## Tài liệu dự án
 

@@ -1,6 +1,6 @@
 # Giai đoạn 3 – Hoàn thiện launcher Windows và cập nhật upstream
 
-> **Trạng thái:** Kế hoạch đã thống nhất; chưa bắt đầu triển khai theo kiến trúc mới.
+> **Trạng thái:** Đã triển khai và kiểm thử các chức năng launcher cơ bản; đang xử lý các tình huống vòng đời tiến trình bất thường (Mutex recovery và server mồ côi).
 > **Mục tiêu:** Giữ launcher upstream nguyên bản, dùng launcher Windows riêng cho System Tray và cập nhật Odysseus theo quy trình thử nghiệm – xác minh – fast-forward an toàn.
 
 ## 1. Mục tiêu và kiến trúc đích
@@ -216,8 +216,49 @@ Chỉ thực hiện sau khi kiến trúc launcher riêng và cập nhật upstre
 - Phạm vi kiểm thử ChromaDB được ghi trung thực; phần chưa kiểm thử không được coi là full pass.
 - Tray, Open, Check version, graceful shutdown tiếp tục hoạt động và không ảnh hưởng LM Studio.
 
-## 9. Trạng thái và bước tiếp theo
+## 9. Trạng thái triển khai thực tế (cập nhật 27/12/2026)
 
-**Kế hoạch đã được cập nhật theo các điểm rà soát mới. Chưa bắt đầu sửa launcher theo kế hoạch này.**
+### 9.1. Những chức năng đã triển khai và được người dùng xác nhận
 
-Bước tiếp theo là người dùng gửi kết quả các lệnh Git ở mục A1. Sau khi phân loại working tree và commit local, mới chốt cách bảo toàn/khôi phục launcher hiện tại rồi bắt đầu sửa từng lỗi ở Bước A.
+- [x] Launcher Windows có thể khởi chạy Odysseus và Uvicorn.
+- [x] System Tray xuất hiện và có các mục Status, Open, Check version, Exit.
+- [x] Open hoạt động; Check version hiển thị commit local và commit dev mới nhất.
+- [x] Exit đã hoạt động trong trường hợp launcher hiện tại sở hữu tiến trình server.
+- [x] Đã xử lý trường hợp mở launcher lần hai để không tạo thêm phiên launcher/tab trình duyệt.
+- [x] Đã kiểm tra trường hợp Exit thông thường: tiến trình liên quan kết thúc và System Tray biến mất.
+
+Các xác nhận trên chỉ áp dụng cho những tình huống đã được người dùng chạy thử. Không suy rộng thành bảo đảm cho mọi trường hợp crash hoặc tiến trình mồ côi.
+
+### 9.2. Vấn đề đang mở
+
+**Mutex recovery**
+
+- Bài kiểm thử Mutex gần nhất do người dùng chạy thất bại tại bước xác nhận phục hồi quyền sở hữu, với thông báo: `AbandonedMutexException was not observed.`
+- Output người dùng gửi vẫn hiển thị nhãn bước của phiên bản test cũ, khác với nội dung test mới đã được đề xuất cập nhật. Vì vậy cần xác định chính xác file test và module nào đang có trên máy trước khi kết luận nguyên nhân.
+- Chưa xác nhận Mutex recovery hoạt động đúng trên Windows.
+
+**Server mồ côi và chế độ attached**
+
+- Cần phân biệt rõ launcher đang sở hữu server do chính nó khởi chạy với launcher chỉ kết nối vào server đã tồn tại.
+- Khi PowerShell launcher bị đóng/crash nhưng Uvicorn còn chạy, launcher mới có thể phát hiện PID đang lắng nghe trên cổng 7000 và chuyển sang trạng thái attached.
+- Chưa xác minh Exit có thể dừng server trong trạng thái attached. `CTRL_BREAK_EVENT` có thể không tới được tiến trình mồ côi vì tiến trình đó có thể thuộc console/process group cũ.
+- Hướng xử lý tạm thời an toàn: trong trạng thái attached, Open vẫn dùng được; Exit chỉ đóng Tray và phải thông báo rõ server vẫn còn chạy nếu chưa có cơ chế shutdown được xác minh. Không được báo đã dừng server khi chỉ mới đóng Tray.
+
+### 9.3. Các hạng mục chưa hoàn tất
+
+- [ ] Kiểm thử luồng launcher crash → mở launcher mới → attached → Exit.
+- [ ] Chốt cách shutdown server mồ côi an toàn, không force-kill và không ảnh hưởng LM Studio.
+- [ ] Xác minh và hoàn thiện Mutex recovery sau khi đối chiếu đúng phiên bản test/module đang chạy.
+- [ ] Xử lý commit hiển thị `unknown`.
+- [ ] Bổ sung/hoàn thiện `catch` và logging.
+- [ ] Rà soát các bước health check bị lặp sau khi luồng sở hữu/attached đã rõ ràng.
+
+### 9.4. Bước tiếp theo
+
+Ưu tiên trước mắt là thiết kế và kiểm thử rõ hai chế độ:
+
+1. **Launcher-owned:** launcher sở hữu tiến trình server; Exit thực hiện graceful shutdown như luồng đã kiểm thử.
+2. **Attached:** launcher chỉ kết nối tới server có sẵn; không giả định có quyền gửi Ctrl+Break tới tiến trình đó. Nếu chưa có cách shutdown an toàn đã kiểm thử, Exit phải thông báo server vẫn chạy.
+
+Sau khi giải quyết và kiểm thử hai chế độ này, quay lại xác minh Mutex recovery. Không mở rộng tính năng mới trong lúc các vấn đề vòng đời tiến trình còn chưa rõ.
+

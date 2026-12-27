@@ -6,6 +6,33 @@
 
 Phần này là định hướng hiện hành và **thay thế các hạng mục trái ngược trong kế hoạch cũ bên dưới**, đặc biệt là yêu cầu phải hoàn thiện Mutex recovery, Attached mode và kiểm thử crash trước khi tiếp tục.
 
+### 0.0. Lý do dẫn đến việc thay đổi kế hoạch
+
+Đây là cơ sở để những người tiếp tục dự án sau này hiểu **vì sao** phạm vi được thu hẹp. Không được chỉ đọc danh sách quyết định ở các mục sau rồi tự động khôi phục kế hoạch kỹ thuật cũ.
+
+#### Bối cảnh ban đầu
+
+Mục tiêu ban đầu của phần tùy chỉnh Windows là cải thiện trải nghiệm sử dụng Odysseus trên laptop: khởi chạy thuận tiện, có biểu tượng System Tray, xem trạng thái, mở giao diện, kiểm tra phiên bản và thoát ứng dụng. Các chức năng cơ bản này đã được triển khai và người dùng xác nhận hoạt động trong những tình huống sử dụng thông thường.
+
+Sau đó, kế hoạch mở rộng sang các tình huống bất thường: launcher PowerShell bị crash nhưng Uvicorn còn chạy, launcher mới chuyển sang Attached mode, dừng server mồ côi, phục hồi Mutex bị abandoned và kiểm thử nhiều nhánh vòng đời tiến trình.
+
+#### Vì sao đánh giá lại
+
+1. **Chưa có bằng chứng về một vấn đề sử dụng thường xuyên hoặc gây thiệt hại thực tế.** Người dùng cho biết System Tray hiện vẫn hoạt động tốt. Người dùng cũng quan sát thấy dữ liệu Odysseus đã được lưu sau tình huống máy tắt đột ngột. Điều này làm giảm tính cấp thiết của việc xây dựng thêm cơ chế launcher recovery. Tuy nhiên, việc dữ liệu được lưu trong lần quan sát đó không phải bằng chứng rằng mọi dữ liệu luôn được bảo vệ hoặc mọi tiến trình đều được dọn dẹp đúng cách.
+2. **Các tình huống được theo đuổi ngày càng hiếm và chuyên biệt.** Việc xử lý abandoned Mutex, Attached mode và orphan Uvicorn đòi hỏi hiểu rõ quan hệ process/console trên Windows, quyền sở hữu tiến trình và cách gửi tín hiệu shutdown. Đây là các bài toán có thật, nhưng chưa cho thấy lợi ích tương xứng với nhu cầu hiện tại của một ứng dụng local chạy trên laptop.
+3. **Chi phí kiểm tra và bảo trì tăng nhanh hơn giá trị mang lại.** Mỗi cơ chế mới kéo theo thêm module, trạng thái, nhánh xử lý và test. Một số kết quả kiểm thử còn chưa đáng tin cậy để làm cơ sở tiếp tục phát triển: bài test Mutex báo AbandonedMutexException was not observed, đồng thời output người dùng chạy có nhãn bước khác với phiên bản test mới được đề xuất. Như vậy, chúng ta chưa có một chẩn đoán chắc chắn, nhưng đã bắt đầu dành quá nhiều công sức cho việc theo đuổi nó.
+4. **Có nguy cơ over-engineering và tạo hồi quy.** Tự động kết thúc tiến trình không thuộc launcher hiện tại hoặc mở rộng shutdown logic có thể gây tác dụng phụ. Không nên tăng độ phức tạp của một thành phần đang hoạt động ổn định chỉ để bao phủ mọi tình huống giả định.
+5. **Chi phí cơ hội đối với mục tiêu chính của dự án.** Thời gian này nên dành cho việc duy trì Odysseus upstream, kiểm tra tương thích sau cập nhật, bảo vệ dữ liệu/cấu hình và cải thiện các chức năng AI mà người dùng thực sự sử dụng.
+
+#### Bài học về cách ra quyết định
+
+Trước khi bổ sung một cơ chế phòng ngừa, cần xác định: (a) vấn đề thực tế nào đã xảy ra; (b) xác suất và hậu quả của nó; (c) giải pháp tối thiểu nào xử lý được; (d) chi phí phát triển, kiểm thử và bảo trì; và (e) liệu giải pháp có tạo rủi ro mới lớn hơn hay không.
+
+Không tiếp tục mở rộng một nhánh kỹ thuật chỉ vì đã đầu tư nhiều thời gian vào nó, vì reviewer nêu ra một tình huống có thể xảy ra, hoặc vì có thể viết thêm test. Chỉ mở lại các hạng mục đã tạm dừng khi xuất hiện lỗi thực tế, nhu cầu mới rõ ràng hoặc bằng chứng cho thấy rủi ro hiện tại không chấp nhận được.
+
+**Kết luận:** Kế hoạch được điều chỉnh không phải vì các vấn đề Mutex/Attached/orphan là không có thật, cũng không phải vì chúng đã được giải quyết. Chúng được tạm dừng có chủ đích vì lợi ích thực tế hiện chưa tương xứng với độ phức tạp và chi phí bảo trì. Hướng đi mới là giữ phần Windows đang hoạt động, duy trì nó tương thích với upstream và tập trung nguồn lực vào Odysseus cốt lõi.
+
+---
 ### 0.1. Kết quả cập nhật upstream
 
 - [x] Người dùng đã fetch upstream `origin/dev` và xác nhận local branch `dev` có thể fast-forward.

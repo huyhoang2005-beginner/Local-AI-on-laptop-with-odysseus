@@ -209,3 +209,39 @@ Dự án chuyển từ mục tiêu xây dựng một bộ Windows manager có Sy
 Giai đoạn tiếp theo không phải phát triển thêm tính năng Tray. Ưu tiên là dọn phần tùy chỉnh cũ một cách có kiểm soát, khôi phục icon/shortcut và làm cho việc mở Odysseus từ Desktop ổn định mà không tạo tiến trình trùng lặp.
 
 Tài liệu Giai đoạn 1–3 được giữ lại như lịch sử khảo sát, triển khai và cập nhật upstream. Báo cáo Giai đoạn 4 này ghi nhận quyết định kiến trúc mới nhất; không xóa hoặc viết lại các kết quả lịch sử trước đó.
+
+
+## 10. Đính chính và cập nhật sau khi đối chiếu lịch sử icon (27/12/2026)
+
+### 10.1. Nguồn icon chính thức đã được xác nhận từ trao đổi trước
+
+Đính chính nhận định ở mục 4: file `C:\Users\ASUS\odysseus\static\icon.ico` không phải một file không rõ nguồn gốc cần loại bỏ chỉ vì dung lượng 174 bytes.
+
+Trong trao đổi ngày 21/12/2026, đã xác nhận:
+
+- Nguồn: repository chính thức `odysseus-dev/odysseus`.
+- Đường dẫn upstream: `static/icon.ico`.
+- Kích thước hình được ghi nhận: 16 × 16 px.
+- Người dùng đã chọn dùng file chính thức trong repository thay vì một file ICO riêng.
+- Mã System Tray cũ đã được cấu hình đọc `static\icon.ico` và sau đó người dùng xác nhận icon hoạt động.
+
+Do đó, dung lượng 174 bytes không phải căn cứ để kết luận file không hợp lệ. Nhận định trước đây khuyên không sử dụng file này là không chính xác và được rút lại.
+
+### 10.2. Phân biệt icon upstream với đường dẫn icon của shortcut hiện tại
+
+Lần kiểm tra shortcut Desktop ngày 27/12 cho thấy trường `IconLocation` của `Odysseus.lnk` đang trỏ tới `C:\Users\ASUS\Downloads\305418735.ico`. Đây chỉ là cấu hình icon của shortcut tại thời điểm kiểm tra; không chứng minh file Downloads là nguồn icon chính thức đã dùng cho System Tray trước đây.
+
+Định hướng đã thống nhất vẫn là dùng icon chính thức `static/icon.ico` của Odysseus. Khi cập nhật shortcut, cần trỏ trực tiếp tới file này nếu định dạng/Windows shell hiển thị đúng; không cần phụ thuộc file ICO trong Downloads.
+
+### 10.3. Cập nhật việc dọn mã tùy chỉnh
+
+Sau khi thống nhất loại bỏ Windows Mutex, process manager, System Tray và các test riêng tương ứng, người dùng đã thông báo đã dọn các file tùy chỉnh cũ trên máy. Báo cáo ghi nhận đây là thao tác người dùng đã thực hiện; danh sách file đã xóa và tình trạng test còn lại chưa được kiểm tra độc lập trong phiên này.
+
+Các test upstream và test cốt lõi vẫn phải được giữ nguyên, đặc biệt `tests/test_launch_windows.ps1`.
+
+### 10.4. Trạng thái icon sau đính chính
+
+- [x] Đã xác định lại nguồn icon chính thức là `static/icon.ico`.
+- [x] Đã khôi phục quyết định cũ: ưu tiên icon upstream, không dùng file ICO tải riêng làm nguồn mặc định.
+- [ ] Chưa cập nhật `Odysseus.lnk` để dùng icon upstream.
+- [ ] Chưa kiểm tra hiển thị icon sau khi cập nhật shortcut.

@@ -50,3 +50,10 @@ Dự án đã chuyển sang hướng tối giản: ưu tiên launcher native Win
 Báo cáo chi tiết và các bước tiếp theo: [Giai đoạn 4 – Chuyển hướng native Windows tối giản](notes/Giai%20%C4%91o%E1%BA%A1n%204%20%E2%80%93%20Chuy%E1%BB%83n%20h%C6%B0%E1%BB%9Bng%20native%20Windows%20t%E1%BB%91i%20gi%E1%BA%A3n.md).
 
 > Ghi chú: Phần mô tả các file Windows tùy chỉnh và bài kiểm thử Mutex ở những mục phía trên là thông tin lịch sử của giai đoạn trước. Trạng thái và định hướng mới nhất được ghi tại Giai đoạn 4.
+
+
+### Đính chính về icon chính thức (27/12/2026)
+
+Icon đã được chọn và sử dụng trong cấu hình Windows trước đây là file upstream `static/icon.ico` của repository `odysseus-dev/odysseus` (16 × 16 px), không phải file ICO riêng trong Downloads. Dung lượng 174 bytes không phải lý do để loại bỏ file này; nhận định ngược lại trong bản ghi Giai đoạn 4 ban đầu đã được đính chính. Shortcut Desktop tại lần kiểm tra gần nhất đang trỏ IconLocation tới `C:\Users\ASUS\Downloads\305418735.ico`, nhưng điều đó không chứng minh đây là nguồn icon đã dùng cho System Tray trước đây. Định hướng hiện tại là dùng lại icon upstream `static/icon.ico` cho shortcut nếu Windows hiển thị đúng.
+
+Người dùng cũng đã thông báo đã dọn các file Windows integration tùy chỉnh cũ trên máy. Việc đối chiếu độc lập danh sách file đã xóa và test còn lại chưa được thực hiện. Chi tiết đính chính nằm ở mục 10 của báo cáo Giai đoạn 4.

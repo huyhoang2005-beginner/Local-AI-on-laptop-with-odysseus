@@ -1,5 +1,67 @@
 # Giai đoạn 3 – Hoàn thiện launcher Windows và cập nhật upstream
 
+> **Trạng thái hiện tại (27/12/2026):** Đã cập nhật Odysseus local lên upstream `origin/dev` tại commit `082ce7eb`. System Tray và các chức năng cơ bản đang hoạt động; tạm dừng phát triển cơ chế phục hồi tiến trình bất thường. Ưu tiên duy trì tương thích với upstream và giữ phần tùy chỉnh Windows gọn, độc lập.
+
+## 0. Quyết định và hướng đi mới (27/12/2026)
+
+Phần này là định hướng hiện hành và **thay thế các hạng mục trái ngược trong kế hoạch cũ bên dưới**, đặc biệt là yêu cầu phải hoàn thiện Mutex recovery, Attached mode và kiểm thử crash trước khi tiếp tục.
+
+### 0.1. Kết quả cập nhật upstream
+
+- [x] Người dùng đã fetch upstream `origin/dev` và xác nhận local branch `dev` có thể fast-forward.
+- [x] Đã cập nhật local từ `dd598be2` lên `082ce7eb` bằng `git merge --ff-only origin/dev`.
+- [x] Working tree sau cập nhật không còn thay đổi tracked; branch `dev` đồng bộ với `origin/dev`.
+- [x] Các file tùy chỉnh chưa được Git theo dõi vẫn còn trên máy: `Odysseus.vbs`, `scripts/windows-mutex.psm1`, `scripts/windows-process.psm1`, `scripts/windows-tray.psm1`, thư mục `windows/`.
+- [x] `launch-windows.ps1` đã được đưa về bản upstream mới. Người dùng xác nhận phiên bản tùy chỉnh trước đó đã có trên repo companion và không cần sao lưu thêm.
+- [x] Bản upstream mới đã bổ sung `scripts/check_no_orjson.py`; local hiện dùng bản upstream này.
+
+Lần cập nhật này là fast-forward trực tiếp trên repo local sau khi xem xét trạng thái và các đường dẫn bị ảnh hưởng. Repo companion là nơi lưu trữ và duy trì các file tùy chỉnh Windows; không yêu cầu người dùng push/pull các thay đổi tùy chỉnh lên upstream.
+
+### 0.2. Quyết định về System Tray và launcher Windows
+
+- Giữ các chức năng hiện có đã được người dùng xác nhận hoạt động: Status, Open, Check version và Exit.
+- Không tái cấu trúc launcher hoặc tách thêm module chỉ vì mục đích kiến trúc.
+- Không mở rộng tính năng quản lý tiến trình nếu chưa có lỗi thực tế ảnh hưởng đến việc sử dụng.
+- Giữ `launch-windows.ps1` nguyên bản upstream; phần tích hợp Windows tiếp tục nằm trong các file riêng.
+- Chỉ chỉnh sửa file tùy chỉnh khi cần để tương thích với thay đổi upstream hoặc khắc phục lỗi người dùng thực sự gặp phải.
+
+### 0.3. Tạm dừng các hạng mục phòng ngừa nâng cao
+
+Các hạng mục sau **không còn là điều kiện để hoàn thành giai đoạn này** và tạm dừng:
+
+- Mutex abandoned/recovery và việc tiếp tục mở rộng test cho tình huống này.
+- Thiết kế, triển khai Attached mode nâng cao và tự động xử lý orphan Uvicorn process.
+- Mô phỏng hàng loạt tình huống launcher crash hoặc kiểm thử vòng đời hiếm gặp khi chưa có lỗi thực tế.
+- Tái cấu trúc module hoặc bổ sung cơ chế quản lý tiến trình phức tạp không phục vụ nhu cầu hiện tại.
+
+Không xóa các file Mutex/module/test hiện có chỉ vì quyết định tạm dừng. Không dành thêm công sức cải tiến chúng trừ khi lỗi thực tế cho thấy cần thiết. Không force-kill tiến trình và không can thiệp LM Studio.
+
+### 0.4. Nguyên tắc cập nhật upstream từ nay
+
+1. Duy trì cập nhật upstream `odysseus-dev/odysseus`, branch `dev`, vì đây là mã nguồn nền tảng chính.
+2. Trước mỗi lần cập nhật, kiểm tra trạng thái local và xác định file upstream nào trùng đường dẫn với file tùy chỉnh đang có.
+3. Không yêu cầu sao lưu máy móc các file tùy chỉnh đã được lưu đầy đủ trong repo companion và có thể lấy lại. Chỉ cần sao lưu riêng khi có thay đổi local chưa được lưu ở nơi khác hoặc có nguy cơ mất dữ liệu.
+4. Ưu tiên fast-forward khi Git xác nhận có thể thực hiện an toàn; không tự ý reset, clean, stash, rebase hoặc ghi đè thay đổi local.
+5. Sau cập nhật, đối chiếu thay đổi upstream có ảnh hưởng trực tiếp đến launcher, dependency, cách khởi động hoặc API mà phần tùy chỉnh sử dụng.
+6. Cập nhật các file tùy chỉnh trong repo companion để tương thích với upstream mới; người dùng lấy các file đã chỉnh sửa và chép về đúng runtime path trên máy.
+7. Kiểm tra các chức năng cơ bản sau khi thay file: khởi động, health endpoint, Tray, Open và Exit. Chỉ mở rộng kiểm thử khi có thay đổi liên quan hoặc lỗi quan sát được.
+8. Không chỉnh README hay tài liệu khác trừ khi người dùng yêu cầu; riêng file ghi nhận giai đoạn này được cập nhật để phản ánh quyết định và trạng thái mới.
+
+### 0.5. Công việc tiếp theo
+
+- [ ] Đối chiếu launcher upstream tại commit `082ce7eb` với phiên bản tùy chỉnh `odysseus-tray.ps1` và các module Windows trong repo companion.
+- [ ] Chỉ cập nhật những điểm cần thiết để phần tùy chỉnh tương thích với upstream mới; giữ nguyên phạm vi và hành vi hiện tại.
+- [ ] Liệt kê rõ file nào thay đổi và cung cấp nội dung/commit để người dùng đưa về máy.
+- [ ] Sau khi người dùng thay file, kiểm tra khởi động, Tray, Open và Exit trong luồng sử dụng thông thường.
+- [ ] Sau đó quay lại các chức năng cốt lõi của Odysseus; không tiếp tục mở rộng launcher nếu không có nhu cầu thực tế.
+
+---
+
+## Kế hoạch kỹ thuật cũ (tham chiếu lịch sử)
+
+Các mục bên dưới ghi lại kế hoạch và phân tích trước ngày 27/12/2026. Những checklist yêu cầu hoàn thiện Mutex recovery, Attached/orphan recovery, kiểm thử crash toàn diện hoặc bắt buộc thử trên bản sao trước mọi lần cập nhật đã bị thay thế bởi các quyết định tại Mục 0. Không dùng các checklist cũ làm điều kiện bắt buộc cho công việc hiện tại.
+
+
 > **Trạng thái:** Đã triển khai và kiểm thử các chức năng launcher cơ bản; đang xử lý các tình huống vòng đời tiến trình bất thường (Mutex recovery và server mồ côi).
 > **Mục tiêu:** Giữ launcher upstream nguyên bản, dùng launcher Windows riêng cho System Tray và cập nhật Odysseus theo quy trình thử nghiệm – xác minh – fast-forward an toàn.
 

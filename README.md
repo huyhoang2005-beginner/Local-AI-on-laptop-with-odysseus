@@ -35,3 +35,18 @@ Nếu dùng PowerShell 7, thay `powershell.exe` bằng `pwsh.exe`. Bài kiểm t
 - [Giai đoạn 2 – Triển khai System Tray và quản lý tiến trình](notes/Giai%20%C4%91o%E1%BA%A1n%202.md)
 - [Giai đoạn 3 – Cập nhật upstream](notes/Giai%20%C4%91o%E1%BA%A1n%203.md)
 - [Đánh giá ChromaDB trên Windows](notes/chromadb-windows.md)
+
+
+## Cập nhật định hướng hiện tại – 27/12/2026
+
+Dự án đã chuyển sang hướng tối giản: ưu tiên launcher native Windows chính thức của Odysseus, không tiếp tục duy trì bộ Windows integration tùy chỉnh gồm Mutex, process manager và System Tray trong giai đoạn hiện tại.
+
+- Người dùng đã xác nhận Odysseus chạy được khi gọi trực tiếp `launch-windows.ps1` upstream.
+- Các báo cáo Giai đoạn 1–3 vẫn được giữ nguyên để lưu lịch sử khảo sát, triển khai và cập nhật upstream; chúng không còn là kiến trúc mục tiêu hiện tại.
+- Dự kiến chỉ giữ shortcut Desktop, icon, VBS gọi tối giản và một PowerShell wrapper mỏng nếu cần. Launcher `launch-windows.ps1` upstream không bị chỉnh sửa.
+- Chỉ loại bỏ test dành riêng cho các module Windows tùy chỉnh đã ngừng sử dụng; giữ `tests/test_launch_windows.ps1` và các test cốt lõi/upstream.
+- Việc dọn file, di chuyển icon, tạo wrapper và kiểm thử shortcut mới chưa được thực hiện.
+
+Báo cáo chi tiết và các bước tiếp theo: [Giai đoạn 4 – Chuyển hướng native Windows tối giản](notes/Giai%20%C4%91o%E1%BA%A1n%204%20%E2%80%93%20Chuy%E1%BB%83n%20h%C6%B0%E1%BB%9Bng%20native%20Windows%20t%E1%BB%91i%20gi%E1%BA%A3n.md).
+
+> Ghi chú: Phần mô tả các file Windows tùy chỉnh và bài kiểm thử Mutex ở những mục phía trên là thông tin lịch sử của giai đoạn trước. Trạng thái và định hướng mới nhất được ghi tại Giai đoạn 4.
